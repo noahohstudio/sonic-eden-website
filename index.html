@@ -1,0 +1,1270 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Unmute</title>
+<meta name="description" content="sonic eden: an unmute button embossed into a soft gray surface. Press it, and the music moves the surface while colored light glows up from beneath. Below it, two effects to play the music through; above, a few words.">
+<!-- the white sonic ring on nothing, as the studio's (round 63) -->
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="favicon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Mona+Sans:wdth,wght@87.5,200..300&display=swap">
+<style>
+  :root {
+    --surface: #ececec; /* the page, which the button is embossed into */
+    --gray: #8e8e8e; /* the focus ring */
+    /* The words: thin, dark gray, taking on the light's color while the music plays (set every frame) */
+    --ink: #858585; /* a light gray (Noah, round 40: "Can we also make the type grayer? Its too dark currently"; round 44: "lets make the text grayer. Lighter please") */
+    /* The Sonic Eden type, locked in pieces/type (notes.md there): Mona Sans, semi-condensed */
+    --font: "Mona Sans", "Helvetica Neue", Arial, sans-serif;
+    /* The button: large, and the same on any screen */
+    --d: clamp(180px, 42vmin, 340px);
+  }
+
+  html, body { height: 100%; margin: 0; background: var(--surface); overscroll-behavior: none; }
+  /* Vertical swipes are the page's own (they change the view); sideways pans and pinching stay the browser's */
+  body { touch-action: pan-x pinch-zoom; }
+  body {
+    overflow: hidden;
+    color: var(--ink);
+    font-family: var(--font);
+    font-stretch: 87.5%;
+    font-weight: 200;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  /* Three views, one above another, sliding as one: a few words above, the button in the middle, the effects below */
+  .world { position: fixed; inset: 0; will-change: transform; }
+  .view { position: absolute; left: 0; width: 100%; height: 100%; display: flex; align-items: center; justify-content: center; }
+  .view.about { top: -100%; }
+  .view.effects { top: 100%; }
+
+  canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    display: block;
+    pointer-events: none;
+  }
+  /* The picture behind everything stays put and shows the part of the world slid into view, so the sheet, its module and
+     its lights run on, unbroken, from the button's screen to the effects' */
+  canvas.screen { position: fixed; }
+  /* Over the button and its shadow, the same picture drawn at the screen's full sharpness */
+  /* And over the effects' panels, the same, sharp too (Noah, round 34: "the knobs could be sharper"): placed over the
+     rack by the page, as it fits it. It's drawn whenever the effects are in view, still or sliding, so they never
+     sharpen or shift as a slide settles (Noah, round 35: "takes a second to properly focus on the page its on, shifting
+     whilst it does"); the picture behind leaves the rack to it only while nothing's blurred, so blurred, its edges melt
+     into the same picture */
+  canvas.rackglow { inset: auto; visibility: hidden; }
+  canvas.rackglow.on { visibility: visible; }
+  canvas.near {
+    inset: auto;
+    left: calc(50% - var(--d) * 0.66);
+    top: calc(46% - var(--d) * 0.66);
+    width: calc(var(--d) * 1.32);
+    height: calc(var(--d) * 1.32);
+  }
+
+  /* The button itself sits over the embossed one, the same size, so it's a real button: focus, keys, a label.
+     The icon is engraved in the picture (glow.js) */
+  .unmute {
+    position: absolute;
+    left: 50%;
+    top: 46%;
+    width: var(--d);
+    height: var(--d);
+    margin: calc(var(--d) / -2) 0 0 calc(var(--d) / -2);
+    padding: 0;
+    border: 0;
+    border-radius: 50%;
+    background: none;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .unmute:focus-visible { outline: 1px solid var(--gray); outline-offset: 22px; }
+
+  /* The way up and the way down: a word at the top and at the bottom, thin */
+  .go {
+    position: fixed;
+    left: 50%;
+    z-index: 2;
+    transform: translateX(-50%);
+    padding: 14px 18px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    font: inherit;
+    font-size: 13px;
+    font-weight: 300;
+    letter-spacing: 0.1em;
+    cursor: pointer;
+    transition: opacity 600ms ease, visibility 0s;
+    -webkit-tap-highlight-color: transparent;
+  }
+  .go.up { top: 10px; }
+  .go.down { bottom: 10px; }
+  /* (hidden, it fades, then leaves the tab order and the screen reader: round 62) */
+  .go[hidden] { display: block; opacity: 0; pointer-events: none; visibility: hidden; transition: opacity 600ms ease, visibility 0s linear 600ms; }
+  .go:focus-visible { outline: 1px solid var(--gray); outline-offset: 2px; }
+
+  /* The effects: two white panels, side by side, of different sizes. Each is a white cover over its own insides (drawn
+     as an x-ray, lit from behind in the light's color); on a strong beat the cover clears and you see through it.
+     Placeholders: the producer's own plugins and their interface come later */
+  /* The panels' words are printed into the plastic (Noah, round 59: "when the beat drops - the text doesn't seem
+     fitting. It seems like its not actually plastered on the VSTs. Could we make it more reactive, so that it doesn't
+     seem to matter if it is? In the sense that it becomes decorative too"): the rack multiplies onto the picture beneath
+     it, so each letter takes the very light on the plastic under it, pixel by pixel, pools and flashes and all, its ink
+     only filtering it */
+  .rack { display: flex; align-items: center; gap: 36px; transform-origin: center; mix-blend-mode: multiply; }
+  /* And over them, the same words lit from within (Noah, round 60: "do u think that text could just glow itself? Maybe
+     the speed and pulsing is affected by the music, but as soon as the music drops, it just glows on its own"): a copy
+     of the rack, only its words showing, each panel's in a color of the lights, with a soft halo of it; dark until the
+     drop, then up, throbbing on each kick (its opacity, set by the frame) */
+  .rack.glow { position: absolute; left: 50%; top: 50%; mix-blend-mode: normal; pointer-events: none; opacity: 0; will-change: opacity; }
+  .rack.glow .vst h2, .rack.glow .vst header p, .rack.glow .knob .label {
+    color: var(--glow, rgb(255 61 143));
+    text-shadow: 0 0 5px var(--glow, rgb(255 61 143)), 0 0 14px var(--halo, rgb(255 61 143 / 0.55));
+  }
+  body.narrow .rack { flex-direction: column; }
+  /* Each panel is the screen's own plastic, raised (Noah: "the VST boards ... should be just as transparent as the
+     button, as everything else"; round 31: "more embossed ... Instead of being separate plates"; round 32: "Make the VSTs
+     look more like the unmute button"). Its relief, its knobs', and how the light comes through them are drawn in the
+     picture behind, by the same means as the button (glow.js, relief), so here it's only a place for its words and its
+     knobs to sit */
+  .vst { position: relative; flex: none; }
+  .vst.grain { width: 280px; height: 380px; }
+  .vst.ether { width: 420px; height: 400px; }
+
+  /* Its words, printed on the plastic in the page's ink (no light edge under them: Noah, round 32, "remove any harsh
+     white lines") */
+  .vst header { position: absolute; left: 28px; top: 26px; display: flex; align-items: baseline; gap: 10px; } /* the caption beside its name (round 45) */
+  .vst h2 { margin: 0; font-size: 19px; font-weight: 200; letter-spacing: -0.03em; }
+  /* the caption: the same as its name, lowercase, size and face, only lighter (round 45: "the titles of the VSTs should be
+     lowercase / same size and font too") */
+  .vst header p { margin: 0; font-size: 19px; font-weight: 200; letter-spacing: -0.03em; opacity: 0.6; }
+
+  /* A knob: embossed like the button, a dimple pressed into it marking where it's turned (Noah: "simplify the knob
+     design ... just an indent with a similar emboss to the main button in place of the line"); drag up and down */
+  .knob {
+    position: absolute;
+    left: calc(var(--x) - var(--s) / 2);
+    top: calc(var(--y) - var(--s) / 2);
+    width: var(--s);
+    touch-action: none;
+    cursor: ns-resize;
+    outline: none;
+    --v: 0;
+  }
+  /* Its cap, rim, dimple and the parts under it are drawn in the picture too, as a small disc of the same plastic
+     standing on the panel (glow.js), its dimple pressed in where it's turned; here it's only where to grab it */
+  .knob .dial { position: relative; display: block; width: var(--s); height: var(--s); border-radius: 50%; }
+  .knob .label { display: block; margin-top: 14px; text-align: center; font-size: 10.5px; font-weight: 300; letter-spacing: 0.12em; opacity: 0.8; }
+  .knob:focus-visible:not(.by-pointer) .dial { outline: 1px solid var(--gray); outline-offset: 12px; }
+
+  /* The loader (Noah, round 54: "Could we add a loader too? Sonic Eden, then it flashes in the colors, before
+     disappearing"; then "sonic eden blurs/fades in, the color should be a quick shimmer, no glow, just the text itself.
+     The text should also be smaller"): the sheet, plain, and the name blurring in on it in the page's ink while the
+     page gets ready; then the whole name sifts through the lights' colors, in the letters themselves; then it blurs
+     away, the sheet stays empty a moment, and fades. With reduced motion, no blur or color: it only fades */
+  .loader { position: fixed; inset: 0; z-index: 10; display: grid; place-items: center; background: #ececec; transition: opacity 800ms ease; }
+  .loader span {
+    position: relative;
+    font-size: clamp(22px, 3.6vmin, 32px);
+    font-weight: 200;
+    letter-spacing: -0.08em;
+    transform: scaleX(1.4); /* the wordmark (round 62): drawn 40% wider, kept centred */
+    color: #858585;
+    animation: enter 0.9s ease-out both;
+  }
+  /* the shimmer: the whole name sifts through the lights' colors together, one at a time, pink, orange, yellow, and
+     back to gray; every letter the same color at once, nothing moving across it, no glow (Noah: "shimmer should be
+     holistic, not linear left to right"; "no linear shimmer - no right to left with the color, just have the text
+     holistically sift through them") */
+  .loader.flash span { animation: sift 1.1s ease-in-out both; }
+  /* after its shimmer the name blurs away, the way it came, and the sheet stays empty a moment before it goes and the
+     page shows (Noah: "can we have more time between the loader disappearing and the page appearing?") */
+  .loader.out span { animation: leave 0.5s ease-in both; }
+  .loader.gone { opacity: 0; pointer-events: none; }
+  @keyframes enter {
+    from { opacity: 0; filter: blur(8px); }
+    to { opacity: 1; filter: blur(0); }
+  }
+  @keyframes leave {
+    from { opacity: 1; filter: blur(0); }
+    to { opacity: 0; filter: blur(6px); }
+  }
+  @keyframes sift {
+    0% { color: #858585; }
+    24% { color: rgb(255 61 143); }
+    50% { color: rgb(255 107 43); }
+    76% { color: rgb(236 182 40); }
+    100% { color: #858585; }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .loader span, .loader.flash span { animation: none; }
+    .loader.out span { opacity: 0; transition: opacity 0.5s ease; animation: none; }
+  }
+
+  /* A few words: thin, set in one easy column */
+  /* (round 53: "lets make the text on the about bigger - all of it") */
+  .statement { width: min(26em, calc(100% - 48px)); font-size: clamp(20px, 2.8vmin, 26px); line-height: 1.6; }
+  .statement p { margin: 0 0 1em; font-weight: 300; letter-spacing: 0; }
+  /* The name is the Sonic Eden wordmark (round 62, from the studio: "The Sonic Eden wordmark that we're using at the end
+     as the outro should be the wordmark for everything"): lowercase, Mona Sans 200 semi-condensed, tracked -8%, and the
+     whole line drawn 40% wider from its left edge */
+  .statement .name { margin: 0 0 0.9em; font-size: 2.4em; line-height: 1.1; font-weight: 200; letter-spacing: -0.08em; transform: scaleX(1.4); transform-origin: left center; }
+  /* The artist's socials, under the words (round 53: "add instagram and spotify icons for the artists socials"): thin
+     line icons in the words' own ink, taking the light as the words do */
+  .socials { display: flex; gap: 22px; margin-top: 1.9em; }
+  .social { display: block; width: 26px; height: 26px; color: var(--ink); -webkit-tap-highlight-color: transparent; }
+  .social svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+  .social:focus-visible { outline: 1px solid var(--gray); outline-offset: 6px; border-radius: 6px; }
+</style>
+</head>
+<body data-state="off" data-view="main">
+  <!-- The loader (round 54): the name, until the page is ready, then a flash through the light's colors, and gone -->
+  <div class="loader" aria-hidden="true"><span>sonic eden</span></div>
+  <canvas class="screen" aria-hidden="true"></canvas>
+  <div class="world">
+    <canvas class="rackglow" aria-hidden="true"></canvas>
+    <!-- Below: the effects (placeholders) -->
+    <section class="view effects" aria-label="Effects" inert>
+      <div class="rack">
+        <section class="vst grain" aria-label="Grain: a saturator" data-panel="grain">
+          <header><h2>grain</h2><p>saturator</p></header>
+          <div class="knob" role="slider" tabindex="0" aria-label="Drive" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-fx="drive" data-value="0" style="--x: 140px; --y: 150px; --s: 88px"><span class="dial"></span><span class="label">drive</span></div>
+          <div class="knob" role="slider" tabindex="0" aria-label="Grain" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-fx="grain" data-value="0" style="--x: 80px; --y: 246px; --s: 56px"><span class="dial"></span><span class="label">grain</span></div>
+          <div class="knob" role="slider" tabindex="0" aria-label="Punch" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-fx="punch" data-value="0" style="--x: 200px; --y: 246px; --s: 56px"><span class="dial"></span><span class="label">punch</span></div>
+        </section>
+
+        <section class="vst ether" aria-label="Ether: a spring reverb" data-panel="ether">
+          <header><h2>ether</h2><p>spring reverb</p></header>
+          <div class="knob" role="slider" tabindex="0" aria-label="Size" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-fx="size" data-value="0.5" style="--x: 110px; --y: 150px; --s: 92px"><span class="dial"></span><span class="label">size</span></div>
+          <div class="knob" role="slider" tabindex="0" aria-label="Mix" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0" data-fx="mix" data-value="0" style="--x: 310px; --y: 150px; --s: 92px"><span class="dial"></span><span class="label">mix</span></div>
+          <div class="knob" role="slider" tabindex="0" aria-label="Tone" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" data-fx="tone" data-value="0.5" style="--x: 150px; --y: 262px; --s: 56px"><span class="dial"></span><span class="label">tone</span></div>
+          <div class="knob" role="slider" tabindex="0" aria-label="Clip" aria-valuemin="0" aria-valuemax="100" aria-valuenow="30" data-fx="clip" data-value="0.3" style="--x: 270px; --y: 262px; --s: 56px"><span class="dial"></span><span class="label">clip</span></div>
+        </section>
+      </div>
+    </section>
+
+    <!-- The middle: the button -->
+    <canvas class="near" aria-hidden="true"></canvas>
+    <button type="button" class="unmute" aria-pressed="false" aria-label="Unmute"></button>
+
+    <!-- Above: a few words (filler, until the artist's own) -->
+    <section class="view about" aria-label="About" inert>
+      <div class="statement">
+        <p class="name">sonic eden</p>
+        <p>a few lines on the sound: where it comes from, what it moves between, what it's for.</p>
+        <p>a few more on the tools: the effects on the other side of this page, built in the open, for anyone to use, and how they're made.</p>
+        <p>and a line to end on.</p>
+        <!-- Spotify: his artist page, under another name for now (Noah, Nov 20). Instagram: @sonic.eden (Nov 21) -->
+        <nav class="socials" aria-label="Sonic Eden elsewhere">
+          <a class="social" href="https://www.instagram.com/sonic.eden/" data-link="instagram" aria-label="Sonic Eden on Instagram" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17" cy="7" r="0.6"></circle></svg></a>
+          <a class="social" href="https://open.spotify.com/artist/55cuMzAdFCDbu3cv6udozb" data-link="spotify" aria-label="Sonic Eden on Spotify" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M7 9.6c3.4-1 7-0.7 10 0.9"></path><path d="M7.6 12.6c2.8-0.8 5.8-0.5 8.3 0.8"></path><path d="M8.3 15.4c2.2-0.6 4.4-0.4 6.4 0.6"></path></svg></a>
+        </nav>
+      </div>
+    </section>
+  </div>
+
+  <button type="button" class="go up">about</button>
+  <button type="button" class="go down">vst</button>
+
+  <script src="panels.js"></script>
+  <script src="vst.js"></script>
+  <script src="sound.js"></script>
+  <script src="glow.js"></script>
+  <script>
+    (() => {
+      // The producer's tracks, each with its grid and its show, measured once, offline, from its lows and its mix. Each
+      // grid gives the tempo (exact: the kicks stay within a few ms of it from start to end), where its first beat falls,
+      // where a click starts it (four bars before a drop, built up audibly from 14 dB down and muffled, to full and open
+      // on the drop, the light bursting with it: Noah, "the music fades in before a big drop"; "the intro could be
+      // slightly longer, with a more coherent and audible build up"), the drop's hit, and the bars it loops, so it
+      // never reaches its outro.
+      // The show is stage light cued to the track, the way a lighting designer programs a set to timecode (Noah: "mimic
+      // how large stages/festivals approach their light usage and composition"): each drop's build, the gap where its
+      // lows drop out, the hit where its bass comes in, its downbeat, where it ends, and a look per two bars of it (Noah:
+      // "more choreography between which moments have just the side lights, the centre lights, mixes, varying ratios,
+      // and which moments absolutely blast everything"), opening and closing on a blast. Everything else is groove.
+      // ?track=try-it in the address plays the first one.
+      const TRACKS = {
+        // "Feel Again" (Nov 17, Noah: "a newer release and it's a little bit more energetic"), 2:06: exactly 152 BPM,
+        // the first beat at 0.164 s, bars on beats 0, 4, 8 … An intro, a first drop (16), a breakdown (64), the big drop
+        // (96), a breakdown (144), the longest drop (176, 24 bars), the outro (272). Before each of the later drops the
+        // lows cut out (94.5, 174) under a riser, and the bass comes back a sixteenth before the downbeat. A click starts
+        // it at 80; it loops from the first breakdown to the end of the longest drop.
+        "feel-again": {
+          url: "track/feel-again.mp3",
+          bpm: 152,
+          first: 0.164,
+          bar: 0,
+          start: 80,
+          drop: 95.75,
+          loop: [64, 272],
+          show: [
+            { build: 80, gap: 94.5, hit: 95.75, one: 96, end: 144, looks: ["blast", "sides", "centre", "mix", "sides", "blast"] },
+            { build: 160, gap: 174, hit: 175.75, one: 176, end: 272, looks: ["blast", "sides", "centre", "mix", "blast", "sides", "centre", "mix", "blast", "sides", "mix", "blast"] },
+          ],
+        },
+        // The first (Nov 16, "TRYITMP3"), 1:52: exactly 130 BPM, the first beat at 0.347 s, bars on beats 3, 7, 11 …
+        // The first drop's bass comes in a sixteenth before its downbeat, at 62.75, out of a silence from 62; the second
+        // lands a beat off the first one's bars, on 158, after the lows cut out on 157, and runs 16 bars. A click starts
+        // it at 47; it loops 55 bars, from the top's first bar line to where the second drop winds down.
+        "try-it": {
+          url: "track/loop.mp3",
+          bpm: 130,
+          first: 0.347,
+          bar: 3,
+          start: 47,
+          drop: 62.75,
+          loop: [3, 223],
+          show: [
+            { build: 47, gap: 62, hit: 62.75, one: 63, end: 95, looks: ["blast", "sides", "centre", "blast"] },
+            { build: 150, gap: 157, hit: 158, one: 158, end: 222, looks: ["blast", "sides", "centre", "mix", "blast", "sides", "mix", "blast"] },
+          ],
+        },
+      };
+      const PLAYING = TRACKS[new URLSearchParams(location.search).get("track")] || TRACKS["feel-again"];
+      const TRACK = PLAYING.url;
+      const BEAT = 60 / PLAYING.bpm, FIRST = PLAYING.first;
+      const GRID = {
+        bpm: PLAYING.bpm,
+        phase: FIRST,
+        start: FIRST + PLAYING.start * BEAT,
+        drop: FIRST + PLAYING.drop * BEAT,
+        loopStart: FIRST + PLAYING.loop[0] * BEAT,
+        loopEnd: FIRST + PLAYING.loop[1] * BEAT,
+      };
+      const SHOW = PLAYING.show;
+      // What each look asks of the desk: the lights beneath (wash), the light under the button (core), how fast the side
+      // beams slide along their edges, and how fast the lights beneath wander
+      const LOOKS = {
+        groove: { wash: 1, core: 1, sweep: 0.35, wander: 1 },
+        build: { wash: 1, core: 1, sweep: 0.9, wander: 1.3 },
+        blast: { wash: 1.15, core: 1.35, sweep: 2.6, wander: 2.2 },
+        sides: { wash: 0.5, core: 0.35, sweep: 1, wander: 1.2 },
+        centre: { wash: 0.55, core: 1.8, sweep: 0.5, wander: 0.8 },
+        mix: { wash: 0.85, core: 1.1, sweep: 0.9, wander: 1.4 },
+      };
+      function lookOf(b) {
+        const at = SHOW.find((x) => b >= x.build && b < x.end);
+        if (!at) return "groove";
+        if (b < at.hit) return "build";
+        return at.looks[Math.min(at.looks.length - 1, Math.max(0, Math.floor((b - at.one) / 8)))];
+      }
+      // How dark it's gone for a gap (Noah: "instead of cutting and snapping, could we have them fade a little more";
+      // "a little more fade when just before a drop"; then "there's a blank moment where you're left with just the
+      // screen with no lights ... they could still be fading, almost to a perfect clear of no lights ... They could
+      // linger a little bit more as they're fading"): from a beat and a half before the music drops away, the lights
+      // fade, slowly at first and lingering toward the end, still fading right up to the hit, never quite out (4% stays);
+      // and on the hit they bloom back over half a beat rather than snapping on
+      const LEFT = 0.04;
+      function darkness(b) {
+        for (const x of SHOW) {
+          const from = x.gap - 1.5;
+          if (b >= from && b < x.hit) {
+            const t = (b - from) / (x.hit - from);
+            return 1 - (LEFT + (1 - LEFT) * Math.pow(Math.cos((t * Math.PI) / 2), 1.4));
+          }
+          if (b >= x.hit && b < x.hit + 0.5) {
+            const t = (b - x.hit) / 0.5;
+            return (1 - LEFT) * (1 - t) * (1 - t);
+          }
+        }
+        return 0;
+      }
+
+      // The relief, in CSS px: how high the disc stands, how deep the icon is cut, and the icon's size against the disc
+      const DOME = 11, DEEP = 2.8, ICON = 0.34;
+
+      // The whole screen, soft; and over the button, the same picture, sharp (Noah: "Its kind of blurry right now")
+      const screen = document.querySelector(".screen");
+      const near = document.querySelector(".near");
+      const button = document.querySelector(".unmute");
+      const calm = matchMedia("(prefers-reduced-motion: reduce)");
+
+      const rackCanvas = document.querySelector(".rackglow");
+      const sharp = UnmuteGlow.Glow(near, { sharp: true });
+      const rackSharp = UnmuteGlow.Glow(rackCanvas, { sharp: true });
+      const back = UnmuteGlow.Glow(screen, { under: [sharp && { el: near, name: "near" }, rackSharp && { el: rackCanvas, name: "rack" }], scrolls: true });
+      const glows = [back, sharp, rackSharp].filter(Boolean);
+      // Heard again (Noah, round 61: "unmute the site"; silent since round 37). ?silent plays it with nothing out of the
+      // speakers, the show still running on it
+      const sound = UnmuteSound.Sound(TRACK, GRID, { heard: !new URLSearchParams(location.search).has("silent") });
+      window.unmute = { sound, show: () => ({ lamps, desk, black, cam, cone, sparks, state }) }; // for checking on it from the console
+
+      const clamp = (v, lo, hi) => Math.min(hi, Math.max(lo, v));
+      const smoothstep = (a, b, x) => {
+        const k = clamp((x - a) / (b - a), 0, 1);
+        return k * k * (3 - 2 * k);
+      };
+      const gently = (t) => t * t * (3 - 2 * t);
+
+      // off → rising (the music fading in, the light coming up with it) → on (from the drop) → (click) draining → off
+      let state = "off";
+      let startAt = null; // ms, when the music starts
+      let landAt = null; // ms, when the drop lands
+      let drainFrom = 0;
+      let lightAtDrain = 0;
+      let hovered = false, pressed = false;
+      let iconOn = 0;
+      let lift = 0;
+      let lastBeat = null;
+      let pulse = 0;
+      const levels = { low: 0, mid: 0, high: 0 };
+
+      // The disc is sprung: how high it stands, as a share of DOME, and how fast that's changing. Firm (Noah: "jiggle
+      // is too strong right now, button should feel firm"): stiff and well damped, so pressing pushes it down with
+      // just a little give and letting go it springs back with the faintest overshoot. While the music plays, each
+      // kick knocks it down a touch, riding the speaker beneath
+      const SPRING = { hz: 10, damping: 0.62 };
+      let stand = 1, standV = 0;
+
+      // The speaker's cone, on its own spring: each kick knocks it out, hard, and the bass holds it out a little between
+      // them, smoothly. Stiff and nearly critically damped, as a real driver is: out in about 15 ms and straight back,
+      // with no swing past rest (Noah: "a little punchier, and more accurate to the beats ... Less friendly, a little
+      // more machine-like and real"; then "punchier when reacting to the music, and not as jiggly")
+      const CONE = { hz: 10, damping: 0.9 };
+      let cone = 0, coneV = 0, coneRest = 0;
+
+      // The camera, on a stiff spring of its own, so a hit knocks it a fraction of a pixel and it settles at once, with
+      // the slightest rebound (Noah: "very subtle screen shakes during big moments and loud kicks/bass ... almost to
+      // the point where its not noticeable"). thump(px) knocks it mostly downward by about px at its furthest.
+      const CAMERA = { hz: 16, damping: 0.45 }; // quick and sharp (Noah: "make the screenshake a little punchier")
+      const cam = { x: 0, y: 0, vx: 0, vy: 0 };
+      const REACH = Math.exp((-CAMERA.damping * Math.atan(Math.sqrt(1 - CAMERA.damping ** 2) / CAMERA.damping)) / Math.sqrt(1 - CAMERA.damping ** 2));
+      function thump(px) {
+        if (calm.matches || px <= 0) return;
+        const v = (px * 2 * Math.PI * CAMERA.hz) / REACH;
+        const a = Math.PI / 2 + (Math.random() - 0.5) * 0.7;
+        cam.vx += v * Math.cos(a);
+        cam.vy += v * Math.sin(a);
+      }
+
+      // The show's lights: the side beams, the blinder and the strobe, each rising to what it's cued and falling away;
+      // the desk's faders, easing from look to look; and the blackout
+      const lamp = () => ({ v: 0, goal: 0, rise: 0, fall: 0.14 });
+      const lamps = { left: lamp(), right: lamp(), blind: lamp(), strobe: lamp() };
+      const desk = { ...LOOKS.groove };
+      let black = 1;
+      let lastQuarter = null; // the last sixteenth seen
+      let fromLeft = false; // which side the beams last came from
+      let sideHue = UnmuteGlow.heat(0.05);
+      // amount 0 to 1; rise 0 is instant, otherwise how fast it comes up (1/s); fall, how long it takes to fade (s)
+      function fire(l, amount, fall, rise = 0) {
+        if (calm.matches && rise === 0) rise = 6; // with reduced motion nothing flashes: it all glides
+        l.goal = Math.max(l.goal, amount);
+        l.rise = rise;
+        l.fall = fall;
+        if (rise === 0) l.v = Math.max(l.v, amount);
+      }
+      // One side, then the other
+      function beam(amount, fall) {
+        fromLeft = !fromLeft;
+        fire(fromLeft ? lamps.left : lamps.right, amount, fall);
+      }
+
+      // The lights beneath drift freely under the sheet rather than going round the button: each wanders across and up
+      // and down on slow, unrelated swings, so they meet and part with no orbit to follow (Noah: "distinct circling
+      // around the button - but its predictable"; then "the motion of it circling is so noticeable"). In radii from the
+      // button's middle
+      const wash = [{ seed: 0.3 }, { seed: 1.9 }, { seed: 3.7 }];
+      const washAt = new Float32Array(6);
+      let drift = 0;
+
+      // Small flickers at random spots beneath (Noah: "the slight flickers beneathe at random spots is fine, we could
+      // actually do with more of those subtly"): each sudden rise in the middles or highs (a snare, a hat, a stab) sets
+      // one off somewhere under the sheet, in a color of the palette. Each punches in, then fades with a soft tail rather
+      // than snapping off (Noah: "not as choppy ... After they punch, just slightly so it doesnt feel glitchy"). Ten at
+      // most at once; each x, y (radii), strength, hue, and when it started and how strong it punched
+      const SPARKS = 10;
+      const sparks = new Float32Array(SPARKS * 4);
+      const sparkBorn = new Float32Array(SPARKS).fill(-10), sparkPeak = new Float32Array(SPARKS);
+      const usual = { mid: 0, high: 0 }; // their recent average, to hear the rises against
+      let nextSpark = 0, lastSpark = 0;
+      let sideSweep = 0;
+
+      function set(next) {
+        state = next;
+        document.body.dataset.state = next;
+        const on = next === "on" || next === "rising";
+        button.setAttribute("aria-pressed", String(on));
+        button.setAttribute("aria-label", on ? "Mute" : "Unmute");
+      }
+
+      button.addEventListener("click", async () => {
+        if (state === "off" || state === "draining") {
+          set("rising");
+          startAt = landAt = null;
+          try {
+            const { at, drop } = await sound.start(); // ctx times: the music starts, the drop lands
+            // pressed again before the track was ready (round 62): the sound this start began goes too, or it would
+            // play on with the button off
+            if (state !== "rising") return void (state === "on" || sound.stop());
+            const ms = (t) => performance.now() + (t + sound.latency - sound.ctx.currentTime) * 1000; // when it's heard
+            startAt = ms(at);
+            landAt = ms(drop);
+          } catch {
+            set("off");
+          }
+        } else {
+          sound.stop();
+          lightAtDrain = light(performance.now());
+          drainFrom = performance.now();
+          set("draining");
+        }
+      });
+      button.addEventListener("pointerenter", () => (hovered = true));
+      button.addEventListener("pointerleave", () => (hovered = pressed = false));
+      button.addEventListener("pointerdown", () => (pressed = true));
+      addEventListener("pointerup", () => (pressed = false));
+      button.addEventListener("keydown", (e) => (e.key === " " || e.key === "Enter") && (pressed = true));
+      button.addEventListener("keyup", () => (pressed = false));
+
+      // How strong the light beneath is: rising with the music as it fades in, slow at first and steepening, bursting
+      // past full on the drop and settling, draining when it's muted
+      function light(now) {
+        if (state === "rising" && !(landAt && now >= landAt)) {
+          if (!startAt) return 0;
+          return 0.32 * Math.pow(clamp((now - startAt) / (landAt - startAt), 0, 1), 1.4);
+        }
+        if (state === "on" || state === "rising") {
+          const t = clamp((now - landAt) / 1400, 0, 1);
+          return 1 + 0.5 * Math.exp(-t * 5) * (1 - Math.exp(-t * 40)) + (0.3 - 1) * Math.pow(1 - t, 12);
+        }
+        if (state === "draining") return lightAtDrain * (1 - gently(clamp((now - drainFrom) / 1300, 0, 1)));
+        return 0;
+      }
+
+      // Where the button is, in the world (which slides, so the screen's own coordinates won't do)
+      function place() {
+        const box = button.getBoundingClientRect();
+        const frame = world.getBoundingClientRect();
+        return { x: box.left - frame.left + box.width / 2, y: box.top - frame.top + box.height / 2, r: box.width / 2 };
+      }
+
+      // The views: a few words above, the button in the middle, the effects below (Noah: "VST should be on the bottom,
+      // about should be on top"). The world slides between them quickly, eased in and out, and blurs a touch at its
+      // fastest (Noah: "a quick, eased transition. Maybe a tiny bit of motion blur to give a sense of speed"). A word at
+      // the top and the bottom leads up or down, and back; Escape comes back to the middle
+      const world = document.querySelector(".world");
+      const rack = document.querySelector(".rack");
+      const panels = [...document.querySelectorAll(".vst")];
+      const up = document.querySelector(".go.up"), down = document.querySelector(".go.down");
+      const views = { effects: document.querySelector(".view.effects"), about: document.querySelector(".view.about") };
+      // The world moves on a spring (Noah, round 27: "sometimes it glitches midway, someitmes it skips a whole page"):
+      // critically damped, so it eases in and settles without overshoot in about half a second, and a new aim mid-way
+      // carries on at the speed it's going rather than starting again from a standstill
+      const VIEW = { hz: 2.4, damping: 1 };
+      const placeOf = (v) => (v === "effects" ? 1 : v === "about" ? -1 : 0); // in screens, down from the button
+      let view = "main", viewAt = 0, viewV = 0, held = false, second = 0, wasHidden = false;
+      let blurPx = 0, blurShown = -1, rackWas = false, inkShown = "", lastStill = "", resizes = 0, wentAt = 0, movedAt = -1, slidWas = false;
+      function go(next) {
+        wentAt = performance.now();
+        view = next;
+        document.body.dataset.view = next;
+        views.effects.inert = next !== "effects";
+        views.about.inert = next !== "about";
+        button.tabIndex = next === "main" ? 0 : -1;
+        // all lowercase, and the way back is "home" (round 53: "Instead of back, lets name it home. Everything should be
+        // lowercase")
+        up.textContent = next === "effects" ? "home" : "about";
+        down.textContent = next === "about" ? "home" : "vst";
+        up.hidden = next === "about";
+        down.hidden = next === "effects";
+      }
+      up.addEventListener("click", () => go(view === "effects" ? "main" : "about"));
+      down.addEventListener("click", () => go(view === "about" ? "main" : "effects"));
+      // Nothing moves the page while the loader is up (round 62: scrolls, keys or drags behind it turned the page out of
+      // sight, and the page appeared on the words or the effects)
+      let loading = true;
+      addEventListener("keydown", (e) => e.key === "Escape" && !loading && go("main"));
+
+      // Swipes change the page, one page a swipe, as simply as that (Noah, round 56: "why is the swipe still so buggy? ...
+      // Swipe, and you land on the page you are swiping to. Elastic, and snapped to that viewport. You can cancel a
+      // swipe, and swipe back. What more is there to it? Why the autocorrect and glitching?"). The rounds before guessed
+      // at what a trackpad's stream of scrolls meant (a coast or a new push, a catch, a pull that leaked away, a second
+      // swipe or not); every wrong guess showed as a correction. Now there are no guesses:
+      // - A drag, with a finger, a pen or a mouse: the world follows it exactly. Let go with a flick, or past a fifth of
+      //   the screen, and it carries on to the next page at the speed it was moving; let go short of that, or flick it
+      //   back, and it springs back. It can be taken up mid-slide. A drag that starts on the button doesn't also press it.
+      // - A trackpad's or a wheel's scroll: see below. One swipe, one page; the other way, back.
+      // - The arrow keys, and Page Up and Down; Escape home.
+      // - At the top and bottom pages, nothing moves past them.
+      // Every way, the world goes to its page on the one spring, which carries its speed through a change of mind, so it
+      // never stops dead or jumps. A drag, scroll or key that starts on a knob turns that instead.
+      const ORDER = ["about", "main", "effects"];
+      const neighbour = (dir) => ORDER[Math.max(0, Math.min(2, ORDER.indexOf(view) + dir))];
+      const step = (dir) => go(neighbour(dir));
+      const ownGesture = (target) => target instanceof Element && target.closest(".knob");
+      const ends = (at) => Math.max(-1, Math.min(1, at)); // no overscroll
+
+      let drag = null, swipedAt = 0;
+      addEventListener("pointerdown", (e) => {
+        if (loading || !e.isPrimary || e.button !== 0 || ownGesture(e.target)) return;
+        if (drag?.moved) release({ pointerId: drag.id }); // a drag whose release was lost: it settles first (round 62)
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, from: viewAt, moved: false, trail: [[performance.now(), viewAt]] };
+      });
+      addEventListener("pointermove", (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        // no button down any more (its release went elsewhere: a context menu, another window): the drag is over
+        if (e.buttons === 0) return void release(e);
+        const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+        if (!drag.moved) {
+          if (Math.abs(dy) < 10) return;
+          if (Math.abs(dx) > Math.abs(dy)) return void (drag = null); // sideways: not a swipe
+          drag.moved = true;
+          drag.from = viewAt; // taken up mid-slide, too
+          swipe = null;
+          drag.y = e.clientY;
+          held = true;
+          viewV = 0;
+          getSelection()?.removeAllRanges();
+        }
+        viewAt = ends(drag.from - (e.clientY - drag.y) / innerHeight);
+        const now = performance.now();
+        drag.trail.push([now, viewAt]);
+        while (drag.trail.length > 2 && now - drag.trail[0][0] > 90) drag.trail.shift();
+      });
+      const release = (e) => {
+        if (!drag || e.pointerId !== drag.id) return;
+        const d = drag;
+        drag = null;
+        if (!d.moved) return;
+        held = false;
+        swipedAt = performance.now();
+        const [t0, at0] = d.trail[0];
+        const v = (viewAt - at0) / Math.max(0.008, (swipedAt - t0) / 1000); // screens a second, + toward the view below
+        viewV = Math.max(-8, Math.min(8, v));
+        const moved = viewAt - placeOf(view);
+        let dir = 0;
+        if (Math.abs(v) > 0.45) dir = Math.sign(v) === Math.sign(moved) || Math.abs(moved) < 0.03 ? Math.sign(v) : 0; // a flick on, or a flick back
+        else if (Math.abs(moved) > 0.2) dir = Math.sign(moved);
+        go(neighbour(dir));
+      };
+      addEventListener("pointerup", release);
+      addEventListener("pointercancel", release);
+      addEventListener("blur", () => drag && release({ pointerId: drag.id })); // the window left mid-drag
+      // A drag isn't a click: the button (or anything) under a swipe isn't pressed by it
+      addEventListener("click", (e) => {
+        if (performance.now() - swipedAt < 350) {
+          e.stopPropagation();
+          e.preventDefault();
+        }
+      }, true);
+
+      // A scroll: one swipe, one page. A swipe is a run of scrolls with no pause in it (140 ms). Its first 40 px turn the
+      // page its way, at once; the rest of it, its coasting included, is spent, so it can't turn a second page. 40 px the
+      // other way, at any moment, is a swipe back: the page turns back, there and then.
+      // And a new swipe the same way counts even with no pause before it (Noah, round 58: "sometimes when im swiping,
+      // I'll only be able to swipe to a page up or down, then not be able to swipe another page unless i click or
+      // slightly move my cursor"): on a trackpad, fingers put down for the next swipe cut the last one's coast with no
+      // pause, so the next swipe ran on as part of the last. Once the slide is mostly done (300 ms), scrolls that have
+      // dipped well below their peak and then rise sharply again (three times their low) are fingers pushing anew; a
+      // coast only ever fades, and a steady drag doesn't dip, so neither turns a second page
+      let swipe = null, swipeEnd = 0;
+      const SWIPE = 40, LOCK = 300; // px of scroll; ms after a turn
+      const turned = (sign, now, size) => {
+        go(neighbour(sign));
+        return { sign, on: SWIPE, back: 0, turned: true, at: now, least: size, peak: size };
+      };
+      // A knob takes a scroll only once the pointer has been moved onto it since the page last turned, and not in the
+      // middle of a swipe: a knob that slides under a still pointer as a page turns doesn't catch the next swipe
+      addEventListener("pointermove", (e) => {
+        if (e.pointerType === "mouse" && (e.movementX || e.movementY)) movedAt = performance.now();
+      }, { passive: true });
+      addEventListener("wheel", (e) => {
+        if (e.ctrlKey) return; // a pinch to zoom
+        if (loading) return void e.preventDefault();
+        if (ownGesture(e.target) && !swipe && movedAt > wentAt) return; // a knob's own turn
+        e.preventDefault();
+        e.stopPropagation(); // (so a knob under the pointer doesn't turn too)
+        if (drag?.moved) return;
+        const now = performance.now();
+        const d = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * innerHeight : e.deltaY;
+        const size = Math.abs(d), sign = Math.sign(d);
+        if (!sign) return;
+        clearTimeout(swipeEnd);
+        swipeEnd = setTimeout(() => (swipe = null), 140);
+        if (!swipe) swipe = { sign, on: 0, back: 0, turned: false };
+        if (sign === swipe.sign) {
+          swipe.back = 0;
+          if (swipe.turned) {
+            swipe.least = Math.min(swipe.least, size);
+            swipe.peak = Math.max(swipe.peak, size);
+            const anew = now - swipe.at > LOCK && size >= 10 && size >= 3 * swipe.least && swipe.least <= 0.35 * swipe.peak;
+            if (anew) swipe = turned(sign, now, size);
+            return;
+          }
+          swipe.on += size;
+          if (swipe.on < SWIPE) return;
+          swipe = turned(sign, now, size);
+        } else {
+          swipe.back += size;
+          if (swipe.back < SWIPE) return;
+          swipe = turned(sign, now, size);
+        }
+      }, { passive: false, capture: true });
+
+      addEventListener("keydown", (e) => {
+        if (loading || ownGesture(e.target) || e.altKey || e.metaKey || e.ctrlKey) return;
+        const dir = { ArrowDown: 1, PageDown: 1, ArrowUp: -1, PageUp: -1 }[e.key];
+        if (!dir) return;
+        e.preventDefault();
+        step(dir);
+      });
+      go("main");
+
+      // The loader goes once the type is in, the picture's first frame is drawn and the track is ready (or after 4 s, if
+      // the track is slow: a press on the button waits for it anyway), and it's been up long enough to read
+      {
+        const loader = document.querySelector(".loader");
+        const firstFrame = new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+        const atLeast = new Promise((r) => setTimeout(r, 1000)); // (the name fully in before it shimmers)
+        const track = Promise.race([sound.ready.catch(() => {}), new Promise((r) => setTimeout(r, 4000))]);
+        Promise.all([document.fonts.ready, firstFrame, atLeast, track]).then(() => {
+          // the shimmer; then the name away; then a moment of the empty sheet; then the sheet away, and the page
+          const later = (ms, f) => setTimeout(f, ms);
+          loader.classList.add("flash");
+          later(calm.matches ? 0 : 1150, () => {
+            loader.classList.add("out");
+            later(500 + 600, () => {
+              loader.classList.add("gone");
+              loading = false;
+              later(900, () => loader.remove());
+            });
+          });
+        });
+      }
+
+      // The socials' links are to come from the artist; until then a press on one does nothing
+      for (const a of document.querySelectorAll(".social")) a.addEventListener("click", (e) => a.getAttribute("href") === "#" && e.preventDefault());
+
+      // The effects' knobs turn the music's effects
+      UnmuteVST.Knobs(rack, (name, v) => sound.fx.set(name, v));
+
+
+
+
+      // Fit the rack to the screen: side by side, or one above the other on a narrow one, scaled down if need be
+      let rackScale = 1, planned = { below: 0, above: 0 };
+      const knobs = [...rack.querySelectorAll(".knob")];
+      // The words, each a window onto the light near it (round 39): where it is from the button's middle (CSS px, y
+      // down; the two links at the top and bottom of the screen, where they sit on it), and which panel it's on
+      const words = [...document.querySelectorAll(".statement .name, .statement p, .social, .vst h2, .vst header p, .knob .label, .go")].map((el) => ({
+        el,
+        fixed: el.classList.contains("go"),
+        panel: panels.findIndex((p) => p.contains(el)),
+        x: 0,
+        y: 0,
+        shown: "",
+      }));
+      const HUES = [[1, 0.24, 0.56], [1, 0.45, 0.16], [1, 0.82, 0.3]]; // the lights beneath: pink, orange, yellow
+      // The words lit from within, over the printed ones (round 60): a copy of the rack, out of reach and unheard
+      const glowRack = rack.cloneNode(true);
+      glowRack.classList.add("glow");
+      glowRack.setAttribute("aria-hidden", "true");
+      glowRack.inert = true;
+      rack.after(glowRack);
+      const glowPanels = [...glowRack.querySelectorAll(".vst")];
+      let glowAt = 0, glowShown = -1, glowHueAt = -1;
+      const raised = { panels: [], knobs: [], box: { left: 0, right: 0, top: 0, bottom: 0 }, unit: 1 };
+      function fit() {
+        // (side by side or one above the other, whichever lets the panels be bigger: a phone on its side gets them side
+        // by side; round 62)
+        const fits = ([w, h]) => Math.min(1, (innerWidth - 40) / w, (innerHeight - 130) / h);
+        const side = fits([280 + 36 + 420, 400]), stack = fits([420, 380 + 36 + 400]);
+        const narrow = stack > side;
+        document.body.classList.toggle("narrow", narrow);
+        const k = narrow ? stack : side;
+        rack.style.transform = `scale(${k.toFixed(3)})`;
+        glowRack.style.transform = `translate(-50%, -50%) scale(${k.toFixed(3)})`;
+        rackScale = k;
+      }
+
+      // The platform under the effects, drawn into the picture's module: where its middle is, below the button, and
+      // where the panels sit on it, in button radii
+      // Both canvases get the same plan, so the sharp one over the button draws exactly what the one behind would there
+      // (the platform's lights reach up round the button a little; without them it read as a lighter box)
+      function plan() {
+        const s = place(), frame = world.getBoundingClientRect();
+        const cy = innerHeight * 1.5; // the effects view's middle, in the world (it starts a screen down)
+        const p = {
+          below: (cy - s.y) / s.r,
+          above: (s.y + innerHeight * 0.5) / s.r, // the words' middle, half a screen above the world's top
+          px: rackScale / s.r, // radii to a px of the views' own drawings, at the rack's scale
+          stacked: document.body.classList.contains("narrow"), // the panels one above the other: its own backplane
+          panels: panels.map((el) => {
+            const b = el.getBoundingClientRect();
+            return { x: (b.left - frame.left - s.x) / s.r, y: (b.top - frame.top - cy) / s.r, w: b.width / s.r, h: b.height / s.r };
+          }),
+        };
+        glows.forEach((g) => g.plan(p));
+        planned = p;
+        // and the panels and knobs, raised in the picture: where they are from the button's middle (CSS px, y down)
+        const rel = (b) => ({ x: b.left - frame.left + b.width / 2 - s.x, y: b.top - frame.top + b.height / 2 - s.y });
+        const pads = 40 * rackScale; // room for their shadows
+        raised.panels = panels.map((el) => {
+          const b = el.getBoundingClientRect();
+          return { ...rel(b), w: b.width / 2, h: b.height / 2 };
+        });
+        raised.knobs = knobs.map((el) => {
+          const b = el.querySelector(".dial").getBoundingClientRect();
+          return { ...rel(b), r: b.width / 2, el, turn: 0 };
+        });
+        raised.box = {
+          left: Math.min(...raised.panels.map((q) => q.x - q.w)) - pads,
+          right: Math.max(...raised.panels.map((q) => q.x + q.w)) + pads,
+          top: Math.min(...raised.panels.map((q) => q.y - q.h)) - pads,
+          bottom: Math.max(...raised.panels.map((q) => q.y + q.h)) + pads,
+        };
+        raised.unit = rackScale;
+        for (const w of words) {
+          const b = w.el.getBoundingClientRect();
+          if (w.fixed) Object.assign(w, { x: b.left + b.width / 2 - s.x, y: b.top + b.height / 2 }); // on the screen
+          else Object.assign(w, rel(b));
+        }
+      }
+
+      function resize() {
+        resizes++; // (a canvas resized is cleared, so it's drawn again)
+        fit();
+        // the panels' sharp canvas over the rack, with room round it for their shadows
+        const b = rack.getBoundingClientRect(), frame = world.getBoundingClientRect(), pad = 48 * rackScale;
+        Object.assign(rackCanvas.style, {
+          left: `${b.left - frame.left - pad}px`,
+          top: `${b.top - frame.top - pad}px`,
+          width: `${b.width + 2 * pad}px`,
+          height: `${b.height + 2 * pad}px`,
+        });
+        glows.forEach((g) => g.resize());
+        plan();
+      }
+      resize();
+      addEventListener("resize", resize);
+      document.fonts?.ready.then(resize); // (the words' places, again, in their own type: round 62)
+
+      // Each sixteenth, the show: what the lights do there
+      // A flicker somewhere under the sheet, as strong as `peak`
+      function spark(peak) {
+        const i = nextSpark;
+        nextSpark = (nextSpark + 1) % SPARKS;
+        const a = Math.random() * Math.PI * 2, far = 0.9 + Math.random() * 2.1;
+        sparks[i * 4] = far * Math.cos(a);
+        sparks[i * 4 + 1] = far * Math.sin(a) * 0.75;
+        sparks[i * 4 + 3] = Math.random();
+        sparkBorn[i] = performance.now() / 1000;
+        sparkPeak[i] = peak;
+      }
+
+      // The track's quick dips inside its sections, found when it loads (sound.js, dipsOf): through each, the light
+      // eases down a little, by part of how deep it went (never the gaps' blackout); and when the music comes back, the
+      // screen punches with it (Noah: "just reflecting on that when the music punches again, just to show the screen
+      // reacting along with it"): a flash from behind the button and both sides, the camera knocked, the speaker pushed
+      // out, a burst of flickers, all by how deep the dip was. The gaps before the drops are the show's, not these
+      let dips = [], dim = 0;
+      sound.ready.then(() => {
+        dips = sound.dips.filter((d) => d.depth >= 0.38 && !SHOW.some((x) => d.at >= x.gap - 1 && d.at < x.hit + 0.5));
+      }, () => {});
+      function punch(depth) {
+        const lit = Math.min(1, light(performance.now()));
+        if (lit < 0.05) return;
+        fire(lamps.blind, (0.25 + 0.45 * depth) * lit, 0.3);
+        fire(lamps.left, (0.35 + 0.4 * depth) * lit, 0.22);
+        fire(lamps.right, (0.35 + 0.4 * depth) * lit, 0.22);
+        standV -= 0.6 * depth * lit;
+        if (calm.matches) return;
+        coneV += 160 * depth * lit;
+        thump((0.4 + 0.8 * depth) * lit);
+        for (let i = 0; i < 3; i++) spark((0.22 + 0.18 * depth) * lit);
+      }
+
+      function cue(b) {
+        const back = dips.find((d) => d.back === b);
+        if (back) punch(back.depth);
+        const at = SHOW.find((x) => b >= x.build && b < x.end);
+        if (at && b < at.gap) {
+          // The build: beams flicker in from alternate sides, on the beat through its first half and every half beat
+          // through its second, brighter as it rises and warming from pink toward yellow
+          const into = (b - at.build) / (at.gap - at.build);
+          const every = into < 0.5 ? 1 : 0.5;
+          if ((b - at.build) % every !== 0) return;
+          sideHue = UnmuteGlow.heat(0.02 + 0.45 * into);
+          beam(0.2 + 0.66 * into * into, 0.12);
+          return;
+        }
+        if (at && b < at.hit) return; // the gap: going dark
+        if (at && b === at.hit) {
+          // The drop: everything at once, and the disc, the speaker and the camera take it like a hit
+          sideHue = UnmuteGlow.heat(0.05);
+          // (softer, Noah: "the drop, although the effect is nice, I think it could be softer": the lights bloom up with
+          // the blackout's lift, the strobe and the knock gentler)
+          fire(lamps.blind, 1, 0.6);
+          if (!calm.matches) fire(lamps.strobe, 0.45, 0.08);
+          fire(lamps.left, 0.9, 0.6);
+          fire(lamps.right, 0.9, 0.6);
+          standV -= 2;
+          if (!calm.matches) coneV += 230;
+          thump(1.4);
+          return;
+        }
+        if (at) {
+          // In the drop, by look
+          const n = b - at.one;
+          if (n < 0) return;
+          const look = lookOf(b);
+          const inBar = Math.floor(n) % 4, barN = Math.floor(n / 4);
+          if (n % 1 !== 0) return;
+          // Every kick. The beams' color moves on a step every bar
+          if (inBar === 0) sideHue = UnmuteGlow.heat(0.05 + barN * 0.25);
+          if (look === "blast" && n > 0 && n % 8 === 0) {
+            // Into a blast: a hit of everything
+            fire(lamps.blind, 0.85, 0.45);
+            if (!calm.matches) fire(lamps.strobe, 0.6, 0.06);
+            fire(lamps.left, 0.9, 0.3);
+            fire(lamps.right, 0.9, 0.3);
+            thump(1);
+          }
+          if (look === "blast") {
+            // Everything: both sides on each kick, the blinder on the one, the strobe on the claps (beats 2 and 4)
+            fire(lamps.left, 0.5 + 0.4 * lift, 0.16);
+            fire(lamps.right, 0.5 + 0.4 * lift, 0.16);
+            if (inBar === 0) fire(lamps.blind, 0.5 + 0.32 * lift, 0.35);
+            if ((inBar === 1 || inBar === 3) && !calm.matches) fire(lamps.strobe, 0.4 * lift, 0.05);
+          } else if (look === "sides") {
+            // Just the sides, swapping on each kick
+            beam(0.55 + 0.42 * lift, 0.16);
+          } else if (look === "centre") {
+            // Just the middle: the light under the button, and the blinder on beats 1 and 3
+            if (inBar === 0 || inBar === 2) fire(lamps.blind, 0.32 + 0.24 * lift, 0.25);
+          } else if (look === "mix") {
+            // Some of each: softer sides swapping, and the blinder, lightly, on the one
+            beam(0.32 + 0.26 * lift, 0.2);
+            if (inBar === 0) fire(lamps.blind, 0.25 + 0.18 * lift, 0.3);
+          }
+          return;
+        }
+        // The grooves: just the lights beneath, and every eight bars a slow sweep in from both sides
+        if ((b - PLAYING.bar) % 32 === 0) {
+          sideHue = UnmuteGlow.heat(performance.now() / 1000 * 0.03);
+          fire(lamps.left, 0.5, 0.9, 3);
+          fire(lamps.right, 0.5, 0.9, 3);
+        }
+      }
+
+      let then = performance.now();
+      function frame(now) {
+        const dt = Math.min(0.05, (now - then) / 1000);
+        then = now;
+        const ease = (rate) => 1 - Math.exp(-dt * rate);
+        const t = now / 1000;
+
+        if (state === "rising" && landAt && now >= landAt) set("on");
+        if (state === "draining" && now - drainFrom > 1300) set("off");
+
+        // The music: its levels, how hard it's hitting (low in the grooves, high in the drops), its kicks
+        const on = state === "on" || (state === "rising" && startAt !== null);
+        const heard = on || state === "draining" ? sound.levels() : { low: 0, mid: 0, high: 0 };
+        for (const k of ["low", "mid", "high"]) levels[k] += (heard[k] - levels[k]) * (on ? 1 : ease(4));
+        // Each flicker: in over about 25 ms, half of it gone in a tenth of a second (the punch), the rest fading over
+        // about half a second (the tail)
+        for (let i = 0; i < SPARKS; i++) {
+          const age = t - sparkBorn[i];
+          sparks[i * 4 + 2] = age > 3 ? 0 : sparkPeak[i] * (1 - Math.exp(-age / 0.025)) * (0.5 * Math.exp(-age / 0.09) + 0.5 * Math.exp(-age / 0.55));
+        }
+        // More often in the grooves, where it's quieter: they hear smaller rises there
+        const hears = 0.11 + 0.05 * lift;
+        for (const k of ["mid", "high"]) {
+          const rise = levels[k] - usual[k];
+          usual[k] += (levels[k] - usual[k]) * ease(5);
+          if (on && !calm.matches && rise > hears && t - lastSpark > 0.07) {
+            lastSpark = t;
+            spark(Math.min(0.45, (0.12 + 0.68 * rise) * Math.min(1, light(now)) * (0.3 + 0.7 * lift))); // fainter in the grooves
+          }
+        }
+        const target = on ? sound.lift() : 0;
+        lift += (target - lift) * ease(target > lift ? 18 : 3);
+        const L = light(now);
+        const lit = Math.min(1, L);
+        const beat = on ? sound.beat() : null;
+        if (beat !== null) {
+          const whole = Math.floor(beat);
+          if (lastBeat !== null && whole > lastBeat && !calm.matches) {
+            // The kick: the speaker's cone pushes out, the disc rides it, and on the loud ones the camera, only just
+            coneV += 207 * (0.25 + 0.75 * lift) * lit;
+            standV -= (0.25 + 1.2 * lift) * lit;
+            thump((0.2 * levels.low + 0.55 * lift * lift) * lit); // a touch on every kick, more on the loud ones (Noah: "subtly applied to regular kicks too")
+          }
+          lastBeat = whole;
+          pulse = Math.exp(-((beat - whole) * sound.tempo.beat) / 0.12); // just after each kick
+        } else {
+          lastBeat = null;
+          pulse *= Math.exp(-dt / 0.12);
+        }
+
+        // The show, each sixteenth, and the desk easing toward the look
+        const quarter = beat === null ? null : Math.floor(beat * 4);
+        if (quarter !== null && lastQuarter !== null && quarter !== lastQuarter) cue(quarter / 4);
+        lastQuarter = quarter;
+        const look = LOOKS[beat === null ? "groove" : lookOf(beat)];
+        for (const k in desk) desk[k] += (look[k] - desk[k]) * ease(4);
+        for (const l of Object.values(lamps)) {
+          if (l.rise) l.v += (l.goal - l.v) * ease(l.rise);
+          else l.v = Math.min(l.v, l.goal);
+          l.goal *= Math.exp(-dt / l.fall);
+        }
+        // The blackout eases in before a drop, and on the hit it's all back
+        black = beat === null ? 1 : 1 - darkness(beat);
+        // Through a quick dip, a little dimmer, quickly
+        const inDip = beat === null ? null : dips.find((d) => beat >= d.at && beat < d.back);
+        const dimTo = inDip ? 0.5 * inDip.depth : 0;
+        dim += (dimTo - dim) * ease(dimTo > dim ? 40 : 30);
+        black *= 1 - dim;
+        if (black < 0.02) for (const l of Object.values(lamps)) l.goal = l.v = 0;
+
+        // The springs: the camera, the speaker's cone, the disc
+        const settle = (x, v, hz, damping, rest) => {
+          const w = 2 * Math.PI * hz;
+          for (let i = 0, n = Math.ceil(dt / 0.004); i < n; i++) {
+            const h = dt / n;
+            v += (-w * w * (x - rest) - 2 * damping * w * v) * h;
+            x += v * h;
+          }
+          return [x, v];
+        };
+        [cam.x, cam.vx] = settle(cam.x, cam.vx, CAMERA.hz, CAMERA.damping, 0);
+        [cam.y, cam.vy] = settle(cam.y, cam.vy, CAMERA.hz, CAMERA.damping, 0);
+        coneRest += ((on ? 0.25 * levels.low * lit : 0) - coneRest) * ease(6); // the bass, smoothed, so it doesn't jitter
+        [cone, coneV] = settle(cone, coneV, CONE.hz, CONE.damping, coneRest);
+        const rest = (pressed ? 0.72 : 1) + (hovered && !pressed && state === "off" ? 0.05 : 0);
+        [stand, standV] = settle(stand, standV, SPRING.hz, SPRING.damping, rest);
+
+        iconOn += ((on ? 1 : 0) - iconOn) * ease(6);
+        const s = place();
+
+        // The movers: the lights beneath wandering, the side beams sliding along their edges
+        const slow = calm.matches ? 0.3 : 1;
+        drift += dt * desk.wander * slow;
+        wash.forEach((w, i) => {
+          const spread = 1 + 0.15 * lift;
+          washAt[i * 2] = spread * (1.45 * Math.sin(drift * (0.11 + 0.03 * i) + w.seed) + 0.6 * Math.sin(drift * (0.29 + 0.05 * i) + w.seed * 2.7));
+          washAt[i * 2 + 1] = spread * (1.05 * Math.sin(drift * (0.083 + 0.025 * i) + w.seed * 1.3) + 0.45 * Math.sin(drift * (0.23 + 0.04 * i) + w.seed * 3.1));
+        });
+        sideSweep += dt * desk.sweep * 0.55 * slow;
+
+        // Pressed down into the surface, the disc reads a touch smaller, and so does everything on it
+        const scale = 1 - 0.035 * (1 - stand);
+        // Every glow, a little stronger (Noah: "the effect seems week during the song sometimes, and I would like it to
+        // be more apparent")
+        const GLOW = 1.25;
+        const picture = {
+          x: s.x,
+          y: s.y,
+          base: s.r,
+          r: s.r * scale,
+          icon: s.r * 2 * ICON * scale,
+          dome: DOME * Math.max(0.15, stand),
+          dome0: DOME,
+          deep: DEEP,
+          time: t,
+          // The speaker's cone, and the light under the button that flashes with each kick, through it
+          cone: clamp(cone, -0.6, 1.6),
+          core: L * (0.05 + 0.62 * pulse * (0.25 + 0.5 * lift + 0.3 * levels.low)) * desk.core * GLOW,
+          // The lights beneath: pink with the lows, orange with the middles, yellow with the highs; quiet at rest and
+          // swelling with their band (Noah: "a little more subtle too, but stronger")
+          lights: [
+            L * (0.07 + 0.3 * lift + 0.62 * Math.pow(levels.low, 0.85)) * desk.wash * GLOW,
+            L * (0.06 + 0.28 * lift + 0.62 * Math.pow(levels.mid, 0.85)) * desk.wash * GLOW,
+            L * (0.05 + 0.24 * lift + 0.66 * Math.pow(levels.high, 0.85)) * desk.wash * GLOW,
+          ],
+          sparks,
+          wash: washAt,
+          // The show
+          side: [lamps.left.v * black * 1.12, lamps.right.v * black * 1.12],
+          sideAim: [0.55 * Math.sin(sideSweep), 0.3 * Math.sin(sideSweep * 0.7 + 1), 0.55 * Math.sin(sideSweep + 2.1), 0.3 * Math.sin(sideSweep * 0.7 + 3.2)],
+          sideHue,
+          blind: lamps.blind.v * black,
+          strobe: lamps.strobe.v * black,
+          black,
+          shake: [cam.x, cam.y],
+          glow: L,
+          iconOn,
+          // Through the icon, as through thicker plastic: still the brightest thing, but less of it (Noah: "the audio
+          // icon in the center reflects too much glow")
+          iconGlow: lit * black * (0.23 + 0.3 * lift + 0.12 * levels.mid) * 0.72,
+          lift,
+          low: levels.low,
+          mid: levels.mid,
+          high: levels.high,
+        };
+        // The world: held by a drag, it goes where the finger puts it; otherwise its spring takes it to its page
+        if (!held) {
+          const aim = placeOf(view);
+          const spring = VIEW;
+          [viewAt, viewV] = settle(viewAt, viewV, spring.hz, spring.damping, aim);
+          // (a hard flick would carry the spring past the top or bottom page: it stops there; round 62)
+          if (Math.abs(viewAt) > 1) [viewAt, viewV] = [Math.sign(viewAt), 0];
+          if (Math.abs(viewAt - aim) < 0.0004 && Math.abs(viewV) < 0.004) [viewAt, viewV] = [aim, 0];
+        }
+        const speed = held ? 0 : Math.abs(viewV); // screens a second
+        world.style.transform = `translate3d(0, ${(-viewAt * innerHeight).toFixed(2)}px, 0)`;
+        // The blur at speed falls on the picture behind too, so everything moving blurs alike. It eases, and changes in
+        // quarter pixels, so it isn't drawn anew every frame, and doesn't flicker on and off as the speed wavers
+        // (round 51: only at the fastest of a slide, and lighter, 1.2 px at most from 2.2: re-blurring the whole screen
+        // every frame of a slide had come to cost it some 13 late frames in 590 with the music)
+        const blurTo = calm.matches ? 0 : clamp((speed - 0.9) * 0.5, 0, 1.2);
+        blurPx += (blurTo - blurPx) * ease(blurTo > blurPx ? 30 : 12);
+        const blurStep = Math.round(blurPx * 4) / 4;
+        if (blurStep !== blurShown) {
+          blurShown = blurStep;
+          world.style.filter = screen.style.filter = blurStep ? `blur(${blurStep}px)` : "none";
+        }
+        picture.scroll = viewAt * innerHeight;
+        // the knobs' turns, for their dimples: as the page turns them, from the top, clockwise
+        for (const k of raised.knobs) k.turn = ((-135 + 270 * (parseFloat(k.el.style.getPropertyValue("--v")) || 0)) * Math.PI) / 180;
+        picture.raised = raised;
+        // the light under each knob: a little with the music, more with the middles and on each kick (as the button's)
+        picture.knobGlow = 0.7 * L * (0.06 + 0.3 * lift + 0.25 * levels.mid + 0.3 * pulse * (0.3 + 0.7 * lift)) * GLOW;
+        // and the light inside each panel, as the button's: steady with the music, swelling with the lows, a touch on
+        // each kick, and following the show's lights beneath (round 36)
+        // (round 43: barely there now, so a panel isn't lit all at once; the lights' own pools do the work)
+        picture.panelGlow = 0.1 * L * (0.12 + 0.3 * lift + 0.22 * levels.low + 0.18 * pulse * (0.3 + 0.7 * lift)) * (0.6 + 0.4 * desk.wash) * GLOW;
+        // and under each panel's middle, the button's own core: a flash on each kick, strongest in the centre looks
+        picture.panelCore = 0.7 * L * (0.04 + 0.75 * pulse * (0.25 + 0.5 * lift + 0.3 * levels.low)) * desk.core * GLOW;
+        // While it's blurred, the picture behind draws the button itself and the sharp canvas over it steps aside
+        // (blurred, its edges let the space behind it show through, a dark ring round the button: Noah, "I see a slight
+        // black outline ... in between the movement, around our main button"); it's back the moment the blur goes
+        const sliding = blurStep > 0;
+        // The second set of lights wanders under whichever view the world is sliding to
+        if (viewAt > 0.02) second = planned.below;
+        else if (viewAt < -0.02) second = -planned.above;
+        picture.second = second;
+        picture.down = planned.below; // every view's lights, always (round 51)
+        picture.up = planned.above;
+
+        // Each word takes the light near it, as a window in the sheet would (Noah, round 39: "Make them windows to catch
+        // the glow, and when the music is turned on, they should be extra sensitive, relfecting glow even when the glow
+        // isnt directly on them"): the lights beneath (and their second set under the effects), a panel's own light for
+        // the words on it, the button's core and the side beams, felt from more than twice as far as the plastic feels
+        // them, and its color the mix of theirs there. Still always a dark gray, with that color on it (the Sonic Eden
+        // ink, #858585 at rest since round 44). Held as they are for the moment a slide is blurred: changing them
+        // redraws, and blurs again, everything that slides, every frame (round 51)
+        if (!sliding) {
+          const B = picture.base, reach = picture.r * (0.6 + 0.6 * lift) * 3.2; // (round 52: from further still, 3.2 from 2.2)
+          for (const w of words) {
+            const x = w.x, y = w.fixed ? w.y - (s.y - viewAt * innerHeight) : w.y;
+            let sum = 0, cr = 0, cg = 0, cb = 0;
+            const add = (a, hue) => {
+              sum += a;
+              cr += hue[0] * a;
+              cg += hue[1] * a;
+              cb += hue[2] * a;
+            };
+            for (let k = 0; k < 3; k++) {
+              const off = [0, planned.below, -planned.above][k] * B;
+              const ox = [1, 1.15, 1.6][k], oy = [1, 1.35, 2.3][k], rk = reach * (k === 2 ? 1.3 : 1), dy = -y + off;
+              for (let i = 0; i < 3; i++) {
+                add(picture.lights[i] * black * Math.exp(-Math.hypot(x - washAt[i * 2] * B * ox, dy - washAt[i * 2 + 1] * B * oy) / rk), HUES[i]);
+              }
+            }
+            if (w.panel >= 0) add((picture.panelGlow + 0.5 * picture.panelCore) * black, UnmuteGlow.heat(t * 0.035 + w.panel * 0.31));
+            add(picture.core * black * Math.exp(-Math.hypot(x, y) / (picture.r * 2.5)), UnmuteGlow.heat(t * 0.04 + 0.1));
+            add(0.85 * picture.core * black * Math.exp(-Math.hypot(x * 0.55, y - planned.below * B) / (B * 1.6 * 1.5)), UnmuteGlow.heat(t * 0.04 + 0.1)); // the effects' own centre light (round 57)
+            add((picture.side[0] + picture.side[1]) * 0.35, sideHue);
+            const glowW = smoothstep(0, 0.1, sum);
+            // (round 44: "Lighter please, and reactive to the glows": a light gray at rest, #858585, and lit, it goes half
+            // way to a deeper shade of the light's own color, rose, rust or mustard, so the glow plainly shows on it)
+            const base = 0.52 + 0.03 * glowW;
+            const hue = sum > 1e-4 ? [cr / sum, cg / sum, cb / sum] : [1, 1, 1];
+            // (round 45: "even more reactive"; round 52: "the type doesn't sit well on the surfaces. Can we make them more
+            // reactive to the glow? Even when the glow isn't directly on them", and "The VST labels too": 0.85 of the way to
+            // the light's shade, full from a tenth of the light, and the letters letting a little of the lit surface
+            // through, as ink on plastic does, rather than laid on top of it)
+            let color;
+            if (w.panel >= 0) {
+              // On the panels, the ink filters the light on the plastic beneath (the rack multiplies onto it): a light gray
+              // at rest (reading as #858585 on the sheet), and as the music lifts and on each kick, a deep, saturated ink
+              // of the light's own color, so the words flare with the drop like the icon in the button (round 59)
+              const flare = clamp(0.5 * glowW + lit * black * (0.25 * lift + 0.45 * pulse * (0.4 + 0.6 * lift)), 0, 0.92);
+              const ink = 0.565;
+              const c = hue.map((h) => Math.round(255 * (ink + (h * 0.88 - ink) * flare)));
+              color = `rgb(${c[0]} ${c[1]} ${c[2]})`;
+              // and, for a slide, when the picture beneath steps aside and there's nothing to print on, the same ink
+              // already printed: on the sheet as the light tints it there
+              const seen = clamp(sum * 0.5, 0, 1);
+              const p = hue.map((h, i) => Math.round(c[i] * (0.925 * (1 + (h - 1) * 0.72 * seen) + 0.05 * h * seen)));
+              w.slid = `rgb(${p[0]} ${p[1]} ${p[2]})`;
+            } else {
+              const c = hue.map((h) => Math.round(255 * (base + (h * 0.74 - base) * 0.85 * glowW)));
+              color = `rgb(${c[0]} ${c[1]} ${c[2]} / 0.88)`;
+            }
+            if (color !== w.shown) w.el.style.color = w.shown = color;
+          }
+        }
+        if (sliding && !slidWas) for (const w of words) if (w.slid) w.el.style.color = w.shown = w.slid;
+        // The words' own light: nothing in the build or the grooves; from the drop, up with how hard the music hits, and
+        // throbbing on each kick, at the track's own pace; down with the blackout before a drop (round 60)
+        {
+          const drop = lit * black * smoothstep(0.45, 0.85, lift);
+          const throb = calm.matches ? 0.75 : 0.55 + 0.45 * pulse * (0.5 + 0.5 * levels.low);
+          const to = viewAt > 0.02 ? drop * throb : 0;
+          glowAt += (to - glowAt) * ease(to > glowAt ? 25 : 7);
+          const shown = Math.round(glowAt * 200) / 200;
+          if (shown !== glowShown) glowRack.style.opacity = glowShown = shown;
+          // each panel's color, drifting slowly through the lights' (a few times a second, so the halo isn't redrawn
+          // every frame)
+          if (glowAt > 0.01 && t - glowHueAt > 0.25) {
+            glowHueAt = t;
+            glowPanels.forEach((panel, i) => {
+              const c = UnmuteGlow.heat(t * 0.05 + i * 0.33).map((v) => Math.round(v * 255));
+              panel.style.setProperty("--glow", `rgb(${c.join(" ")})`);
+              panel.style.setProperty("--halo", `rgb(${c.join(" ")} / 0.55)`);
+            });
+          }
+        }
+        slidWas = sliding;
+        // and the panels' sharp canvas, whenever the effects are in view, stepping aside, as the button's does, only while
+        // a slide is blurred, and back the instant the blur goes (no fade, so nothing sharpens once the page has settled:
+        // round 35); blurred, the soft picture behind looks the same, and slides keep their frames (round 51)
+        const rackOn = !!rackSharp && viewAt > 0.02 && !sliding;
+        if (rackOn !== rackWas) rackCanvas.classList.toggle("on", rackOn);
+        rackWas = rackOn;
+        picture.covered = { near: !sliding, rack: rackOn };
+        // In silence, with nothing moving, the picture is the same as last frame's: leave the canvases be rather than
+        // drawing it again, 120 times a second, for nothing (round 54: "as lightweight as posisble"). Silent, it changes
+        // only with the button's press and hover, its cone, the camera, the slide, the knobs and the size of the window;
+        // with any light at all, every frame is drawn
+        const anyLight = L > 0 || lamps.left.v + lamps.right.v + lamps.blind.v + lamps.strobe.v > 0.001 || sparks.some((v, i) => i % 4 === 2 && v > 0.001);
+        const still = anyLight ? "" : [s.x, s.y, s.r, picture.dome, picture.cone, picture.shake[0], picture.shake[1], viewAt, blurStep, picture.iconOn, rackOn ? 1 : 0, sliding ? 1 : 0, resizes, ...raised.knobs.map((k) => k.turn)].map((v) => +(+v).toFixed(4)).join();
+        const same = still !== "" && still === lastStill;
+        lastStill = still;
+        if (!same) {
+          back?.draw(picture);
+          if (!sliding && Math.abs(viewAt) < 0.8) sharp?.draw(picture);
+          if (rackOn) rackSharp.draw(picture);
+        }
+        if (sliding !== wasHidden) near.style.visibility = sliding ? "hidden" : "visible";
+        wasHidden = sliding;
+
+        // The words: always a dark gray, with the light's color only just on them while the music plays, the way the
+        // picture tints the plastic (the Sonic Eden type, locked in pieces/type; Noah: "make sure text is always gray or
+        // dark gray. It also should just have the colors subtly visible on it when music is playing"). #858585 at rest (round 44),
+        // a pinkish gray under full pink
+        const glowInk = smoothstep(0.02, 0.85, L);
+        const inkBase = 0.52 + 0.03 * glowInk;
+        const ink = UnmuteGlow.heat(t * 0.03 + levels.low * 0.04).map((hue) => Math.round(255 * (inkBase + (hue * 0.82 - inkBase) * 0.5 * glowInk)));
+        const inkNow = `rgb(${ink.join(" ")})`;
+        if (!sliding && inkNow !== inkShown) document.documentElement.style.setProperty("--ink", (inkShown = inkNow));
+
+
+        requestAnimationFrame(frame);
+      }
+      requestAnimationFrame(frame);
+    })();
+  </script>
+</body>
+</html>
