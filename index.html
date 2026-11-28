@@ -930,7 +930,7 @@
         el: document.querySelector(".hand"),
         x: 0, y: 0, over: false, moved: false, at: NaN, on: null, turning: null, panel: -1, hue: "",
         dotted: false, press: false, link: false, size: 1, sizeV: 0, shown: "",
-        free: true, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0, // where it's shown, when that isn't just where the pointer is
+        free: true, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0, mx: 0, my: 0, // where it's shown, when that isn't just where the pointer is
       };
       hand.dot = hand.el.querySelector(".dot");
       const handWord = { el: hand.el, fixed: true, float: true, panel: -1, x: 0, y: 0, shown: "" };
@@ -980,27 +980,42 @@
         const shown = (Math.max(0, hand.size) * (1 + hit)).toFixed(3);
         if (shown !== hand.shown) hand.dot.style.transform = `scale(${(hand.shown = shown)})`;
         // Turning a knob, the pointer holds back (Nov 28: "make sure the cursor moves less/has much more resistance/is
-        // elastic when holding and turning a knob", then "loving the elastic, but it throws the cursor way off, could we
-        // make it subtle? But still there", then "for the dials, the cursor should stay as you turn the knob still though -
-        // and i liked the elastic afterwards - can we re-introduce that, just softer?"): its word stays on the knob as it
-        // turns, giving only a few px toward the hand (never quite 10), with a touch of wobble. Let go, it eases the last
-        // few px onto the pointer, with nearly no overshoot ("still too strong, lets dampen it so that when the cursor is
-        // launched after letting go, its very subtle": 6.5 Hz, 0.85), and follows it exactly again; from further, it
-        // doesn't travel at all (letGo, below)
+        // elastic when holding and turning a knob", and after a few tries, "i dont want my cursor to fling, no matter how
+        // hard i turn the knobs ... merely just nudged a little", then "the cursor now teleports when i let go of a knob").
+        // The word can't both stay on the knob and land under the hand when it lets go, since the real pointer keeps
+        // moving, so it follows the hand, held back: on a stiff elastic, trailing it a little more the further the knob's
+        // been turned (about 7 px for 50 px of hand, 10 for 200, never quite 12), and never more than 16 px behind, however
+        // fast. Let go, it eases those last few px onto the pointer (6.5 Hz, 0.85: nearly no overshoot) and follows it
+        // exactly again
         if (!hand.free) {
           const held = !!hand.turning;
-          const tx = held ? hand.ax + give(hand.x - hand.ax) : hand.x, ty = held ? hand.ay + give(hand.y - hand.ay) : hand.y;
-          [hand.px, hand.pvx] = settle(hand.px, hand.pvx, held ? 7 : 6.5, held ? 0.6 : 0.85, tx);
-          [hand.py, hand.pvy] = settle(hand.py, hand.pvy, held ? 7 : 6.5, held ? 0.6 : 0.85, ty);
+          // (the pointer locked on the knob, vst.js: the word stays there, giving only a few px with the mouse's movement)
+          const lockedOn = held && !!document.pointerLockElement;
+          const tx = !held ? hand.x : lockedOn ? hand.ax + give(hand.mx) : hand.x - lag(hand.x - hand.ax);
+          const ty = !held ? hand.y : lockedOn ? hand.ay + give(hand.my) : hand.y - lag(hand.y - hand.ay);
+          [hand.px, hand.pvx] = settle(hand.px, hand.pvx, held ? 9 : 6.5, held ? 0.7 : 0.85, tx);
+          [hand.py, hand.pvy] = settle(hand.py, hand.pvy, held ? 9 : 6.5, held ? 0.7 : 0.85, ty);
+          const behind = Math.hypot(hand.px - hand.x, hand.py - hand.y);
+          if (behind > TRAIL) Object.assign(hand, { px: hand.x + ((hand.px - hand.x) / behind) * TRAIL, py: hand.y + ((hand.py - hand.y) / behind) * TRAIL });
           if (!held && Math.hypot(hand.px - tx, hand.py - ty) < 0.5 && Math.hypot(hand.pvx, hand.pvy) < 20) Object.assign(hand, { free: true, px: tx, py: ty });
           hand.el.style.transform = `translate3d(${hand.px.toFixed(2)}px, ${hand.py.toFixed(2)}px, 0)`;
         }
       }
-      // (how far it gives: about 6 px for 50 px of hand, 8 px for 100, never quite 10)
+      // (how far it gives on the knob: about 6 px for 50 px of mouse, 8 for 100, never quite 10)
       const GIVE = 10;
       const give = (d) => Math.sign(d) * GIVE * (1 - 1 / ((Math.abs(d) * 0.3) / GIVE + 1));
+      // (where the browser won't lock it, it follows the hand, held back: how far behind, by how far the knob's been
+      // turned; and never more than TRAIL behind)
+      const LAG = 12, TRAIL = 16;
+      const lag = (d) => Math.sign(d) * LAG * (1 - 1 / ((Math.abs(d) * 0.3) / LAG + 1));
       addEventListener("pointermove", (e) => {
         if (e.pointerType === "touch") return;
+        if (document.pointerLockElement) {
+          // (locked on a knob: the pointer's place doesn't change, only how far the mouse has moved)
+          hand.mx += e.movementX;
+          hand.my += e.movementY;
+          return;
+        }
         Object.assign(hand, { over: true, moved: true, x: e.clientX, y: e.clientY });
         if (!hand.free) return; // (held back: the frame places it)
         Object.assign(hand, { px: e.clientX, py: e.clientY });
@@ -1010,28 +1025,9 @@
       addEventListener("pointerdown", (e) => e.pointerType !== "touch" && (hand.press = true), true);
       rack.addEventListener("pointerdown", (e) => {
         const knob = e.target.closest(".knob");
-        if (knob && e.pointerType !== "touch") Object.assign(hand, { turning: knob, free: false, ax: e.clientX, ay: e.clientY, pvx: 0, pvy: 0 });
+        if (knob && e.pointerType !== "touch") Object.assign(hand, { turning: knob, free: false, ax: e.clientX, ay: e.clientY, pvx: 0, pvy: 0, mx: 0, my: 0 });
       });
-      // Let go of a knob far from where the pointer really is, and nothing flies back to it (Nov 28: "i dont want my
-      // cursor to fling, no matter how hard i turn the knobs. Can we make sure the cursor is merely just nudged a little
-      // instead of flung?"): the word blurs away where it is, on the knob, and the pointer shows again where the hand is,
-      // set only a few px off toward the knob, and eased onto it from there
-      const NUDGE = 8;
-      const letGo = () => {
-        const far = Math.hypot(hand.px - hand.x, hand.py - hand.y);
-        if (hand.turning && !hand.free && far > NUDGE) {
-          const ghost = hand.el.cloneNode(false); // (where it was, with its look: its scale, color and glow)
-          for (const w of hand.el.querySelectorAll(".w")) {
-            w.classList.add("out");
-            ghost.append(w);
-          }
-          hand.el.after(ghost);
-          setTimeout(() => ghost.remove(), 240);
-          hand.on = null; // (so the word under the pointer, if any, comes anew there)
-          Object.assign(hand, { px: hand.x + ((hand.px - hand.x) / far) * NUDGE, py: hand.y + ((hand.py - hand.y) / far) * NUDGE, pvx: 0, pvy: 0 });
-        }
-        Object.assign(hand, { turning: null, press: false, moved: true });
-      };
+      const letGo = () => Object.assign(hand, { turning: null, press: false, moved: true });
       // The credits: the question mark opens them rather than going straight to the site; "Learn more" goes there.
       // While they're up, the page behind holds still as it does while it loads (no swipes, scrolls, keys or words), and
       // it's out of reach of the keys; closed, the focus goes back to the question mark
