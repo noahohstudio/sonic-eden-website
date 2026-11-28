@@ -140,7 +140,7 @@
 
   /* Its words, printed on the plastic in the page's ink (no light edge under them: Noah, round 32, "remove any harsh
      white lines") */
-  .vst header { position: absolute; left: 28px; top: 26px; display: flex; align-items: baseline; gap: 10px; } /* the caption beside its name (round 45) */
+  .vst header { position: absolute; left: 0; right: 0; top: 26px; display: flex; justify-content: center; align-items: baseline; gap: 10px; } /* the caption beside its name (round 45), centred on the panel (Nov 28: "center the vst text") */
   .vst h2 { margin: 0; font-size: 19px; font-weight: 200; letter-spacing: -0.03em; }
   /* the caption: the same as its name, lowercase, size and face, only lighter (round 45: "the titles of the VSTs should be
      lowercase / same size and font too") */
@@ -210,8 +210,12 @@
 
   /* A few words: thin, set in one easy column */
   /* (round 53: "lets make the text on the about bigger - all of it") */
-  .statement { width: min(26em, calc(100% - 48px)); font-size: clamp(20px, 2.8vmin, 26px); line-height: 1.6; }
-  .statement p { margin: 0 0 1em; font-weight: 300; letter-spacing: 0; }
+  /* (Nov 28: "make it a little bigger", then "consistent text sizing though": the whole of it up together, about 15%,
+     so the name, the words and the icons keep their sizes to each other) */
+  .statement { width: min(26em, calc(100% - 48px)); font-size: clamp(23px, 3.2vmin, 30px); line-height: 1.6; }
+  .statement p { margin: 0 0 1em; font-weight: 300; letter-spacing: 0; text-wrap: pretty; }
+  /* (never a word alone on its last line: Noah, Nov 28, "make sure there arent any orphans with the text") */
+  .statement p:not(.name) { text-wrap: balance; }
   /* The name is the Sonic Eden wordmark (round 62, from the studio: "The Sonic Eden wordmark that we're using at the end
      as the outro should be the wordmark for everything"): lowercase, Mona Sans 200 semi-condensed, tracked -8%, and the
      whole line drawn 40% wider from its left edge */
@@ -259,7 +263,7 @@
     <section class="view about" aria-label="About" inert>
       <div class="statement">
         <p class="name">sonic eden</p>
-        <p>sculpting sound, shaping silence, and building somewhere in between.</p>
+        <p>sculpting sound, shaping silence, and building somewhere in&nbsp;between.</p>
         <!-- Spotify: his artist page, under another name for now (Noah, Nov 20). Instagram: @sonic.eden (Nov 21) -->
         <nav class="socials" aria-label="Sonic Eden elsewhere">
           <a class="social" href="https://www.instagram.com/sonic.eden/" data-link="instagram" aria-label="Sonic Eden on Instagram" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17" cy="7" r="0.6"></circle></svg></a>
