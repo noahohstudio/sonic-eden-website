@@ -95,6 +95,7 @@
   // much depth of field, and putting too much focus on the speaker"): depth only in how much each part stops, the
   // board and its copper faintest, the screws and their posts most; the speaker no stronger than the rest.
   const MODULE = 7;
+  const NO_TAPS = new Float32Array(16); // (no presses yet)
   // `plan` (with the views above and below): how far below the button the effects' middle is and how far above the
   // words' middle is, where the panels sit, in radii, how many radii to a px of the views' own drawings (px), and
   // whether the views' own modules fit (views: not on a narrow screen, where the panels stack). The masks then run up and
@@ -800,6 +801,7 @@
     uniform vec3 uLights;     // how bright the pink, orange and yellow lights beneath are
     uniform vec2 uWash[3];    // and where they are, in radii from the button's middle
     uniform vec4 uSpark[10];   // small flickers beneath: where (radii), how strong, what color (along the palette)
+    uniform vec4 uTap[4];      // and the hand's own, where it pressed: the same, but once, where it was (not under every screen)
     uniform vec2 uSide;       // the side beams, left and right
     uniform vec4 uSideAim;    // where each sits on its edge and where it aims, in radii up from the middle (left, right)
     uniform vec3 uSideHue;    // their color
@@ -1127,6 +1129,19 @@
           shown += amount;
           hueSum += hue * amount;
         }
+        // A press anywhere lights the sheet under it (Nov 28: "clicking anywhere on the screen causes a small, punchy
+        // glow that fades slow"): as small as a flicker, never put out by the blackout, only where it was pressed
+        if (k == 0) {
+          for (int i = 0; i < 4; i++) {
+            vec4 tp = uTap[i];
+            if (tp.z < 0.003) continue;
+            float amount = tp.z * exp(-length(d - tp.xy * B) / (B * 0.32 * focus)) * through * pool;
+            vec3 hue = heat(tp.w);
+            col = tint(col, hue, amount * (1.0 - stops * block));
+            shown += amount;
+            hueSum += hue * amount;
+          }
+        }
       }
       float core = uCore * uBlack * exp(-r / (uR * 0.95)) * through;
       vec3 coreHue = heat(uTime * 0.04 + 0.1);
@@ -1337,7 +1352,7 @@
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
     gl.activeTexture(gl.TEXTURE0);
 
-    const names = ["uC", "uTime", "uR", "uIconS", "uDpr", "uDome", "uDome0", "uDeep", "uGlow", "uIconOn", "uIconGlow", "uLift", "uLow", "uMid", "uHigh", "uModS", "uCone", "uCore", "uLights", "uWash", "uSpark", "uIcon", "uModule", "uSide", "uSideAim", "uSideHue", "uBlind", "uStrobe", "uBlack", "uW", "uShake", "uOffset", "uSkip", "uModH", "uModTop", "uBelow", "uPanel", "uKnob", "uUnit", "uRaisedBox", "uKnobGlow", "uSkip2", "uPanelGlow", "uPanelCore", "uDown", "uUp"];
+    const names = ["uC", "uTime", "uR", "uIconS", "uDpr", "uDome", "uDome0", "uDeep", "uGlow", "uIconOn", "uIconGlow", "uLift", "uLow", "uMid", "uHigh", "uModS", "uCone", "uCore", "uLights", "uWash", "uSpark", "uTap", "uIcon", "uModule", "uSide", "uSideAim", "uSideHue", "uBlind", "uStrobe", "uBlack", "uW", "uShake", "uOffset", "uSkip", "uModH", "uModTop", "uBelow", "uPanel", "uKnob", "uUnit", "uRaisedBox", "uKnobGlow", "uSkip2", "uPanelGlow", "uPanelCore", "uDown", "uUp"];
     const u = Object.fromEntries(names.map((n) => [n, gl.getUniformLocation(program, n)]));
     gl.uniform1i(u.uIcon, 0);
     gl.uniform1i(u.uModule, 1);
@@ -1399,6 +1414,7 @@
       gl.uniform3f(u.uLights, ...s.lights);
       gl.uniform2fv(u.uWash, s.wash);
       gl.uniform4fv(u.uSpark, s.sparks);
+      gl.uniform4fv(u.uTap, s.taps || NO_TAPS);
       gl.uniform2f(u.uSide, ...s.side);
       gl.uniform4f(u.uSideAim, ...s.sideAim);
       gl.uniform3f(u.uSideHue, ...s.sideHue);

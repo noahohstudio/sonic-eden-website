@@ -24,6 +24,13 @@
   }
 
   html, body { height: 100%; margin: 0; background: var(--surface); overscroll-behavior: none; }
+  /* Highlighted text (Nov 28: "the highlighting of text should match our colors, and should be much looser and glowy",
+     then "can the highlight glowiness be much subtler, and change color each time we highlight?"): no hard box round
+     it, only the faintest wash of one of the lights' colors; the letters in a deeper shade of it, rose, rust or mustard,
+     with a faint halo of the light itself. Each new highlight takes the next light: pink, orange, yellow (set below) */
+  ::selection { background: rgb(255 61 143 / 0.08); color: rgb(224 52 128); text-shadow: 0 0 4px rgb(255 61 143 / 0.35), 0 0 12px rgb(255 61 143 / 0.15); }
+  html[data-sel="1"] ::selection { background: rgb(255 107 43 / 0.08); color: rgb(222 92 36); text-shadow: 0 0 4px rgb(255 107 43 / 0.35), 0 0 12px rgb(255 107 43 / 0.15); }
+  html[data-sel="2"] ::selection { background: rgb(236 182 40 / 0.1); color: rgb(186 138 20); text-shadow: 0 0 4px rgb(236 182 40 / 0.4), 0 0 12px rgb(236 182 40 / 0.18); }
   /* Vertical swipes are the page's own (they change the view); sideways pans and pinching stay the browser's */
   body { touch-action: pan-x pinch-zoom; }
   body {
@@ -164,6 +171,76 @@
   .knob .label { display: block; margin-top: 14px; text-align: center; font-size: 10.5px; font-weight: 300; letter-spacing: 0.12em; opacity: 0.8; }
   .knob:focus-visible:not(.by-pointer) .dial { outline: 1px solid var(--gray); outline-offset: 12px; }
 
+  /* The words come with the hand (Noah, Nov 28: "remove all vst text, titles and all, and only have them appear when we
+     hover - the cursor becomes the words for whatever you're on. hovering over the dials changes the word into what the
+     dial does"): with a mouse, nothing is printed on the panels; the pointer itself becomes the word for what it's on,
+     a panel's name and what it is, or a knob's own word, blurring from one to the next. With touch, where nothing
+     hovers, the words stay printed. A knob reached with the keys shows its word, and its panel's name, as before */
+  @media (hover: hover) and (pointer: fine) {
+    .vst header, .knob .label { opacity: 0; transition: opacity 200ms ease; }
+    .knob:focus-visible:not(.by-pointer) .label { opacity: 0.8; }
+    .vst:has(.knob:focus-visible:not(.by-pointer)) header { opacity: 1; }
+  }
+  html.dotted, html.dotted * { cursor: none !important; }
+  /* the word, centred on the pointer, in the panels' own type at the rack's scale; its color is set every frame from
+     the light under it, as the printed words' was, and from the drop it glows in its panel's color (--lit) */
+  .hand { position: fixed; left: 0; top: 0; z-index: 11; pointer-events: none; --k: 1; --lit: 0; --glow: 255 61 143; }
+  /* the dot (Nov 28: "can we also change the cursor to be a light gray dot that reacts to the music?"): the words' ink,
+     a light gray, a little lighter than the words themselves; its size is set every frame (the music, a press, a link) */
+  .hand .dot {
+    position: absolute;
+    left: -4.5px;
+    top: -4.5px;
+    width: 9px;
+    height: 9px;
+    border-radius: 50%;
+    background: color-mix(in srgb, currentColor, rgb(var(--glow)) calc(var(--lit) * 100%));
+    box-shadow: 0 0 6px rgb(var(--glow) / var(--lit));
+    opacity: 0;
+    transition: opacity 200ms ease;
+  }
+  html.dotted .hand .dot { opacity: 0.8; }
+  .hand .w {
+    position: absolute;
+    left: 0;
+    top: 0;
+    transform: translate(-50%, -50%);
+    white-space: nowrap;
+    color: color-mix(in srgb, currentColor, rgb(var(--glow)) calc(var(--lit) * 100%));
+    text-shadow: 0 0 5px rgb(var(--glow) / var(--lit)), 0 0 14px rgb(var(--glow) / calc(var(--lit) * 0.55));
+    animation: word-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 70ms both;
+  }
+  /* every word in the panels' title type, a dial's as well as a panel's name (Nov 28: "the dial words are smaller and
+     different - can we make it more alike with the vst titles?") */
+  .hand .w { font-size: calc(19px * var(--k)); font-weight: 200; letter-spacing: -0.03em; }
+  /* (the credit reads out to the left of the pointer, in the clear space between the icons and the question mark, not
+     over them) */
+  .hand .say-word { transform: translate(calc(-100% - 18px), -50%); }
+  .hand .panel-word .what { margin-left: 0.53em; opacity: 0.6; animation: gap-in 360ms cubic-bezier(0.2, 0.8, 0.2, 1) 70ms both; }
+  /* From one word to the next (Nov 28: "can we make the morph between the titles/labels on the vsts prettier when we move
+     between them?"): the word gathers into the pointer, its letters closing in on its middle as it blurs away, and the
+     next opens out of it, letters spreading from the middle to their places as it sharpens, just as the last has nearly
+     gone, so the two pass through each other only where both are a soft blur at the pointer. The dot folds away into
+     the word, and opens out again when the word goes (its spring) */
+  .hand .w.out { animation: word-out 190ms cubic-bezier(0.5, 0, 0.75, 0.4) both; }
+  .hand .w.out .what { animation: gap-out 190ms cubic-bezier(0.5, 0, 0.75, 0.4) both; }
+  @keyframes word-in {
+    from { opacity: 0; filter: blur(5px); letter-spacing: -0.34em; }
+    to { opacity: 1; filter: blur(0); letter-spacing: -0.03em; }
+  }
+  @keyframes word-out {
+    from { opacity: 1; filter: blur(0); letter-spacing: -0.03em; }
+    to { opacity: 0; filter: blur(4px); letter-spacing: -0.3em; }
+  }
+  @keyframes gap-in { from { margin-left: 0; } to { margin-left: 0.53em; } }
+  @keyframes gap-out { from { margin-left: 0.53em; } to { margin-left: 0; } }
+  @media (prefers-reduced-motion: reduce) {
+    @keyframes word-in { from { opacity: 0; } to { opacity: 1; } }
+    @keyframes word-out { from { opacity: 1; } to { opacity: 0; } }
+    @keyframes gap-in { from { margin-left: 0.53em; } to { margin-left: 0.53em; } }
+    @keyframes gap-out { from { margin-left: 0.53em; } to { margin-left: 0.53em; } }
+  }
+
   /* The loader (Noah, round 54: "Could we add a loader too? Sonic Eden, then it flashes in the colors, before
      disappearing"; then "sonic eden blurs/fades in, the color should be a quick shimmer, no glow, just the text itself.
      The text should also be smaller"): the sheet, plain, and the name blurring in on it in the page's ink while the
@@ -222,12 +299,44 @@
      as the outro should be the wordmark for everything"): lowercase, Mona Sans 200 semi-condensed, tracked -8%, and the
      whole line drawn 40% wider from its left edge */
   .statement .name { margin: 0 0 0.9em; font-size: 2.4em; line-height: 1.1; font-weight: 200; letter-spacing: -0.08em; transform: scaleX(1.4); transform-origin: left center; }
-  /* The artist's socials, under the words (round 53: "add instagram and spotify icons for the artists socials"): thin
+  /* The artist's socials, under the words (round 53: "add instagram and spotify icons for the artists socials"; and SoundCloud, Nov 28): thin
      line icons in the words' own ink, taking the light as the words do */
-  .socials { display: flex; gap: 22px; margin-top: 1.9em; }
+  .socials { position: relative; display: flex; gap: 22px; margin-top: 1.9em; }
+  /* the credit, flush right in the row, at the column's edge (Nov 28: "lets put the question mark right flush in the stack") */
+  .socials .credit { margin-left: auto; }
   .social { display: block; width: 26px; height: 26px; color: var(--ink); -webkit-tap-highlight-color: transparent; }
   .social svg { display: block; width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
   .social:focus-visible { outline: 1px solid var(--gray); outline-offset: 6px; border-radius: 6px; }
+  /* The credits, over everything, before the designer's site (Nov 28: "lets make sure that clicking the question icon
+     opens an overlay before taking you to the website"): the sheet comes over the page, frosted, the page blurring
+     away behind it; the line blurs in on it, as the loader's name does, then the way on, small, like the words at the
+     top and bottom. A press anywhere but the link, "close", or Escape puts it away, and the page waits still behind it */
+  .credits {
+    position: fixed;
+    inset: 0;
+    z-index: 9;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 1.4em;
+    padding: 24px;
+    background: rgb(236 236 236 / 0.72);
+    -webkit-backdrop-filter: blur(18px);
+    backdrop-filter: blur(18px);
+    outline: none;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 450ms ease, visibility 0s linear 450ms;
+  }
+  .credits.open { opacity: 1; visibility: visible; transition: opacity 450ms ease, visibility 0s; }
+  .credits p { margin: 0; max-width: 16em; text-align: center; font-size: clamp(19px, 2.6vmin, 24px); font-weight: 300; line-height: 1.6; text-wrap: balance; color: var(--ink); }
+  .credits a, .credits .close { padding: 14px 18px; border: 0; background: none; color: var(--ink); font: inherit; font-size: 13px; font-weight: 300; letter-spacing: 0.1em; text-decoration: none; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+  .credits .close { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); }
+  .credits a:focus-visible, .credits .close:focus-visible { outline: 1px solid var(--gray); outline-offset: 2px; }
+  .credits.open p { animation: enter 0.8s ease-out 0.1s both; }
+  .credits.open a { animation: enter 0.8s ease-out 0.3s both; }
+  .credits.open .close { animation: enter 0.8s ease-out 0.3s both; }
 </style>
 </head>
 <body data-state="off" data-view="main">
@@ -270,6 +379,11 @@
         <nav class="socials" aria-label="Sonic Eden elsewhere">
           <a class="social" href="https://www.instagram.com/sonic.eden/" data-link="instagram" aria-label="Sonic Eden on Instagram" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="3.5" width="17" height="17" rx="5"></rect><circle cx="12" cy="12" r="4"></circle><circle cx="17" cy="7" r="0.6"></circle></svg></a>
           <a class="social" href="https://open.spotify.com/artist/55cuMzAdFCDbu3cv6udozb" data-link="spotify" aria-label="Sonic Eden on Spotify" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M7 9.6c3.4-1 7-0.7 10 0.9"></path><path d="M7.6 12.6c2.8-0.8 5.8-0.5 8.3 0.8"></path><path d="M8.3 15.4c2.2-0.6 4.4-0.4 6.4 0.6"></path></svg></a>
+          <!-- (Nov 28: "heres the soundcloud, put it next to spotify": the cloud and the bars before it, in the same thin line) -->
+          <a class="social" href="https://on.soundcloud.com/CkfCXPHeX7RoFRyMSy" data-link="soundcloud" aria-label="Sonic Eden on SoundCloud" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.2 13.8v2.7M4.4 12.2v4.3M6.65 11v5.5M8.9 10v6.5"></path><path d="M10.9 16.5V9.4A4.8 4.8 0 0 1 19 12.3a2.1 2.1 0 0 1 .7 4.2z"></path></svg></a>
+          <!-- and last, who made it (Nov 28: "can we add a question mark icon too, at the very right, crediting me as the
+               designer?"): with a mouse, the pointer becomes the credit over it; a press opens the credits (below) -->
+          <a class="social credit" href="https://noaoh.com" data-say="designed by noah oh" aria-label="Designed by Noah Oh" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M9.7 9.7a2.3 2.3 0 1 1 3.3 2.1c-.6.3-1 .9-1 1.6v.5"></path><circle cx="12" cy="16.7" r="0.6"></circle></svg></a>
         </nav>
       </div>
     </section>
@@ -277,6 +391,14 @@
 
   <button type="button" class="go up">about</button>
   <button type="button" class="go down">vst</button>
+  <!-- the credits, over the page (Nov 28: "Website designed and built by Noah Oh, in collaboration with Sonic Eden. Learn more") -->
+  <div class="credits" role="dialog" aria-modal="true" aria-label="Credits" tabindex="-1">
+    <button type="button" class="close">close</button>
+    <p>Website designed and built by Noah&nbsp;Oh, in collaboration with Sonic&nbsp;Eden.</p>
+    <a href="https://noaoh.com" target="_blank" rel="noopener">Learn more</a>
+  </div>
+  <!-- the pointer: a dot, and over the effects, the word for what it's on (Nov 28) -->
+  <div class="hand" aria-hidden="true"><span class="dot"></span></div>
 
   <script src="panels.js"></script>
   <script src="vst.js"></script>
@@ -489,6 +611,10 @@
       const SPARKS = 10;
       const sparks = new Float32Array(SPARKS * 4);
       const sparkBorn = new Float32Array(SPARKS).fill(-10), sparkPeak = new Float32Array(SPARKS);
+      // and the hand's own (Nov 28): a light where it presses, anywhere (the four latest)
+      const TAPS = 4;
+      const taps = new Float32Array(TAPS * 4), tapBorn = new Float32Array(TAPS).fill(-10);
+      let nextTap = 0;
       const usual = { mid: 0, high: 0 }; // their recent average, to hear the rises against
       let nextSpark = 0, lastSpark = 0;
       let sideSweep = 0;
@@ -746,6 +872,16 @@
         });
       }
 
+      // Each new highlight in the next light's color (the style): when a selection begins, from nothing selected
+      {
+        let none = true, hue = 2; // (so the first is pink)
+        document.addEventListener("selectionchange", () => {
+          const empty = getSelection()?.isCollapsed ?? true;
+          if (none && !empty) document.documentElement.dataset.sel = hue = (hue + 1) % 3;
+          none = empty;
+        });
+      }
+
       // The socials' links are to come from the artist; until then a press on one does nothing
       for (const a of document.querySelectorAll(".social")) a.addEventListener("click", (e) => a.getAttribute("href") === "#" && e.preventDefault());
 
@@ -777,6 +913,151 @@
       rack.after(glowRack);
       const glowPanels = [...glowRack.querySelectorAll(".vst")];
       let glowAt = 0, glowShown = -1, glowHueAt = -1;
+      const glowHues = glowPanels.map(() => "255 61 143");
+
+      // The pointer (Nov 28): a light gray dot, the hand's own (the style says how it looks), and over the effects, the
+      // word for what it's on ("the cursor becomes the words for whatever you're on"). Both are one of the words on the
+      // screen, so they take their color from the light under them; from the drop, over the effects, they glow too.
+      // - The dot (Noah: "can we also change the cursor to be a light gray dot that reacts to the music?"): exactly where
+      //   the pointer is, it swells with how hard the music hits and jumps on each kick, as the button's disc does, and
+      //   dips with the blackout before a drop. On a spring, it grows a little over anything to press, gives under a
+      //   press, and folds away into a word.
+      // - The word: once the effects have settled in view, a panel's name, or a knob's own word (held on a knob while
+      //   it's being turned); the old word blurs away as the new one blurs in.
+      // Looked at again whenever the pointer or the world moves. With touch, where nothing hovers, neither
+      const hover = matchMedia("(hover: hover) and (pointer: fine)");
+      const hand = {
+        el: document.querySelector(".hand"),
+        x: 0, y: 0, over: false, moved: false, at: NaN, on: null, turning: null, panel: -1, hue: "",
+        dotted: false, press: false, link: false, size: 1, sizeV: 0, shown: "",
+        free: true, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0, // where it's shown, when that isn't just where the pointer is
+      };
+      hand.dot = hand.el.querySelector(".dot");
+      const handWord = { el: hand.el, fixed: true, float: true, panel: -1, x: 0, y: 0, shown: "" };
+      words.push(handWord);
+      function say(on) {
+        if (on === hand.on) return;
+        hand.on = on;
+        for (const old of hand.el.querySelectorAll(".w:not(.out)")) {
+          old.classList.add("out");
+          setTimeout(() => old.remove(), 240);
+        }
+        if (!on) return;
+        const w = document.createElement("span");
+        if (on.dataset.say) {
+          w.className = "w say-word";
+          w.append(on.dataset.say);
+        } else if (on.classList.contains("knob")) {
+          w.className = "w dial-word";
+          w.append(on.querySelector(".label").textContent);
+        } else {
+          w.className = "w panel-word";
+          w.append(on.querySelector("h2").textContent, Object.assign(document.createElement("span"), { className: "what", textContent: on.querySelector("header p").textContent }));
+        }
+        hand.panel = handWord.panel = panels.indexOf(on.closest(".vst"));
+        hand.el.append(w);
+      }
+      // (each frame, with the frame's own spring and how the music is hitting: 0 in silence, about 1 on a hard kick)
+      function handFrame(settle, hit) {
+        const on = hand.over && hover.matches;
+        if (on !== hand.dotted) document.documentElement.classList.toggle("dotted", (hand.dotted = on));
+        const settled = !loading && Math.abs(viewAt - placeOf(view)) < 0.02;
+        let word = hand.on;
+        if (!on || !settled) word = null;
+        else if (hand.turning) word = hand.turning;
+        if (on && !hand.turning && (hand.moved || hand.at !== viewAt)) {
+          hand.moved = false;
+          hand.at = viewAt;
+          const under = document.elementFromPoint(hand.x, hand.y);
+          hand.link = !!under?.closest("button, a");
+          word = settled ? under?.closest(".rack .knob") || under?.closest(".rack .vst") || under?.closest("[data-say]") || null : null;
+        }
+        if (!on) hand.at = NaN;
+        say(word);
+        // the dot: its size on the spring, the music on top of it, at once
+        const aim = hand.on ? 0 : (hand.link ? 1.6 : 1) * (hand.press ? 0.7 : 1);
+        [hand.size, hand.sizeV] = settle(hand.size, hand.sizeV, 7, 0.62, aim);
+        const shown = (Math.max(0, hand.size) * (1 + hit)).toFixed(3);
+        if (shown !== hand.shown) hand.dot.style.transform = `scale(${(hand.shown = shown)})`;
+        // Turning a knob, the pointer holds back (Nov 28: "make sure the cursor moves less/has much more resistance/is
+        // elastic when holding and turning a knob", then "loving the elastic, but it throws the cursor way off, could we
+        // make it subtle? But still there", then "for the dials, the cursor should stay as you turn the knob still though -
+        // and i liked the elastic afterwards - can we re-introduce that, just softer?"): its word stays on the knob as it
+        // turns, giving only a few px toward the hand (never quite 10), with a touch of wobble. Let go, it eases the last
+        // few px onto the pointer, with nearly no overshoot ("still too strong, lets dampen it so that when the cursor is
+        // launched after letting go, its very subtle": 6.5 Hz, 0.85), and follows it exactly again; from further, it
+        // doesn't travel at all (letGo, below)
+        if (!hand.free) {
+          const held = !!hand.turning;
+          const tx = held ? hand.ax + give(hand.x - hand.ax) : hand.x, ty = held ? hand.ay + give(hand.y - hand.ay) : hand.y;
+          [hand.px, hand.pvx] = settle(hand.px, hand.pvx, held ? 7 : 6.5, held ? 0.6 : 0.85, tx);
+          [hand.py, hand.pvy] = settle(hand.py, hand.pvy, held ? 7 : 6.5, held ? 0.6 : 0.85, ty);
+          if (!held && Math.hypot(hand.px - tx, hand.py - ty) < 0.5 && Math.hypot(hand.pvx, hand.pvy) < 20) Object.assign(hand, { free: true, px: tx, py: ty });
+          hand.el.style.transform = `translate3d(${hand.px.toFixed(2)}px, ${hand.py.toFixed(2)}px, 0)`;
+        }
+      }
+      // (how far it gives: about 6 px for 50 px of hand, 8 px for 100, never quite 10)
+      const GIVE = 10;
+      const give = (d) => Math.sign(d) * GIVE * (1 - 1 / ((Math.abs(d) * 0.3) / GIVE + 1));
+      addEventListener("pointermove", (e) => {
+        if (e.pointerType === "touch") return;
+        Object.assign(hand, { over: true, moved: true, x: e.clientX, y: e.clientY });
+        if (!hand.free) return; // (held back: the frame places it)
+        Object.assign(hand, { px: e.clientX, py: e.clientY });
+        hand.el.style.transform = `translate3d(${e.clientX}px, ${e.clientY}px, 0)`;
+      }, { passive: true });
+      addEventListener("pointerout", (e) => !e.relatedTarget && !hand.turning && (hand.over = false)); // off the window
+      addEventListener("pointerdown", (e) => e.pointerType !== "touch" && (hand.press = true), true);
+      rack.addEventListener("pointerdown", (e) => {
+        const knob = e.target.closest(".knob");
+        if (knob && e.pointerType !== "touch") Object.assign(hand, { turning: knob, free: false, ax: e.clientX, ay: e.clientY, pvx: 0, pvy: 0 });
+      });
+      // Let go of a knob far from where the pointer really is, and nothing flies back to it (Nov 28: "i dont want my
+      // cursor to fling, no matter how hard i turn the knobs. Can we make sure the cursor is merely just nudged a little
+      // instead of flung?"): the word blurs away where it is, on the knob, and the pointer shows again where the hand is,
+      // set only a few px off toward the knob, and eased onto it from there
+      const NUDGE = 8;
+      const letGo = () => {
+        const far = Math.hypot(hand.px - hand.x, hand.py - hand.y);
+        if (hand.turning && !hand.free && far > NUDGE) {
+          const ghost = hand.el.cloneNode(false); // (where it was, with its look: its scale, color and glow)
+          for (const w of hand.el.querySelectorAll(".w")) {
+            w.classList.add("out");
+            ghost.append(w);
+          }
+          hand.el.after(ghost);
+          setTimeout(() => ghost.remove(), 240);
+          hand.on = null; // (so the word under the pointer, if any, comes anew there)
+          Object.assign(hand, { px: hand.x + ((hand.px - hand.x) / far) * NUDGE, py: hand.y + ((hand.py - hand.y) / far) * NUDGE, pvx: 0, pvy: 0 });
+        }
+        Object.assign(hand, { turning: null, press: false, moved: true });
+      };
+      // The credits: the question mark opens them rather than going straight to the site; "Learn more" goes there.
+      // While they're up, the page behind holds still as it does while it loads (no swipes, scrolls, keys or words), and
+      // it's out of reach of the keys; closed, the focus goes back to the question mark
+      const credit = document.querySelector(".credit"), credits = document.querySelector(".credits");
+      credits.inert = true;
+      function showCredits(open) {
+        if (open === credits.classList.contains("open")) return;
+        credits.classList.toggle("open", open);
+        credits.inert = !open;
+        world.inert = up.inert = down.inert = open;
+        loading = open;
+        (open ? credits : credit).focus({ preventScroll: true });
+      }
+      credit.addEventListener("click", (e) => {
+        e.preventDefault();
+        showCredits(true);
+      });
+      credits.addEventListener("click", (e) => !e.target.closest("a") && showCredits(false));
+      addEventListener("keydown", (e) => {
+        if (e.key !== "Escape" || !credits.classList.contains("open")) return;
+        e.stopImmediatePropagation();
+        showCredits(false);
+      }, true);
+      addEventListener("pointerup", letGo);
+      addEventListener("pointercancel", letGo);
+      const statementLine = document.querySelector(".statement p:not(.name)"), socials = document.querySelector(".socials");
       const raised = { panels: [], knobs: [], box: { left: 0, right: 0, top: 0, bottom: 0 }, unit: 1 };
       function fit() {
         // (side by side or one above the other, whichever lets the panels be bigger: a phone on its side gets them side
@@ -788,7 +1069,16 @@
         const k = narrow ? stack : side;
         rack.style.transform = `scale(${k.toFixed(3)})`;
         glowRack.style.transform = `translate(-50%, -50%) scale(${k.toFixed(3)})`;
+        hand.el.style.setProperty("--k", k.toFixed(3));
+        hand.moved = true;
         rackScale = k;
+        // the socials' row as wide as the statement's longest line, so the question mark ends exactly where the words do
+        // (Nov 28: "lets put the question mark right flush in the stack"; the column itself is a little wider than its
+        // balanced lines)
+        const lines = document.createRange();
+        lines.selectNodeContents(statementLine);
+        const end = Math.max(...[...lines.getClientRects()].map((b) => b.right));
+        if (Number.isFinite(end)) socials.style.width = `${Math.round(end - socials.getBoundingClientRect().left)}px`;
       }
 
       // The platform under the effects, drawn into the picture's module: where its middle is, below the button, and
@@ -865,6 +1155,20 @@
         sparkBorn[i] = performance.now() / 1000;
         sparkPeak[i] = peak;
       }
+      // A press anywhere, with a mouse, a finger or a pen: a light under the sheet just there, in one of the lights'
+      // colors, as strong as a flicker in a drop (Noah, Nov 28: "i love the reactiveness of the cursor, when you click on
+      // random parts of the screen. So beautiful. Can we make it so that clicking anywhere on the screen causes a small,
+      // punchy glow that fades slow?"). It's under the sheet, so it slides with the world if the page turns
+      const TAP = 0.6;
+      addEventListener("pointerdown", (e) => {
+        if (loading || !e.isPrimary) return;
+        const s = place(), i = nextTap;
+        nextTap = (nextTap + 1) % TAPS;
+        taps[i * 4] = (e.clientX - s.x) / s.r; // (button radii from its middle, y up, in the world)
+        taps[i * 4 + 1] = -(e.clientY + viewAt * innerHeight - s.y) / s.r;
+        taps[i * 4 + 3] = Math.random();
+        tapBorn[i] = performance.now() / 1000;
+      }, true);
 
       // The track's quick dips inside its sections, found when it loads (sound.js, dipsOf): through each, the light
       // eases down a little, by part of how deep it went (never the gaps' blackout); and when the music comes back, the
@@ -981,6 +1285,12 @@
           const age = t - sparkBorn[i];
           sparks[i * 4 + 2] = age > 3 ? 0 : sparkPeak[i] * (1 - Math.exp(-age / 0.025)) * (0.5 * Math.exp(-age / 0.09) + 0.5 * Math.exp(-age / 0.55));
         }
+        // Each press's light: in at once (12 ms), a bright punch gone in a tenth of a second, and a glow under it fading
+        // slowly, over a second and a half or so (Nov 28: "a small, punchy glow that fades slow")
+        for (let i = 0; i < TAPS; i++) {
+          const age = t - tapBorn[i];
+          taps[i * 4 + 2] = age > 7 ? 0 : TAP * (1 - Math.exp(-age / 0.012)) * (0.45 * Math.exp(-age / 0.08) + 0.55 * Math.exp(-age / 1.4));
+        }
         // More often in the grooves, where it's quieter: they hear smaller rises there
         const hears = 0.11 + 0.05 * lift;
         for (const k of ["mid", "high"]) {
@@ -1087,6 +1397,7 @@
             L * (0.05 + 0.24 * lift + 0.66 * Math.pow(levels.high, 0.85)) * desk.wash * GLOW,
           ],
           sparks,
+          taps,
           wash: washAt,
           // The show
           side: [lamps.left.v * black * 1.12, lamps.right.v * black * 1.12],
@@ -1158,6 +1469,11 @@
         // them, and its color the mix of theirs there. Still always a dark gray, with that color on it (the Sonic Eden
         // ink, #858585 at rest since round 44). Held as they are for the moment a slide is blurred: changing them
         // redraws, and blurs again, everything that slides, every frame (round 51)
+        // (the dot: with the lift, the lows and each kick, as the words flare; only the lift with reduced motion)
+        const hit = lit * black * (calm.matches ? 0.3 * lift : 0.25 * lift + 0.15 * levels.low + 0.7 * pulse * (0.4 + 0.6 * lift));
+        handFrame(settle, hit);
+        handWord.x = hand.px - s.x;
+        handWord.y = hand.py;
         if (!sliding) {
           const B = picture.base, reach = picture.r * (0.6 + 0.6 * lift) * 3.2; // (round 52: from further still, 3.2 from 2.2)
           for (const w of words) {
@@ -1190,7 +1506,7 @@
             // the light's shade, full from a tenth of the light, and the letters letting a little of the lit surface
             // through, as ink on plastic does, rather than laid on top of it)
             let color;
-            if (w.panel >= 0) {
+            if (w.panel >= 0 && !w.float) {
               // On the panels, the ink filters the light on the plastic beneath (the rack multiplies onto it): a light gray
               // at rest (reading as #858585 on the sheet), and as the music lifts and on each kick, a deep, saturated ink
               // of the light's own color, so the words flare with the drop like the icon in the button (round 59)
@@ -1219,7 +1535,10 @@
           const to = viewAt > 0.02 ? drop * throb : 0;
           glowAt += (to - glowAt) * ease(to > glowAt ? 25 : 7);
           const shown = Math.round(glowAt * 200) / 200;
-          if (shown !== glowShown) glowRack.style.opacity = glowShown = shown;
+          if (shown !== glowShown) {
+            glowRack.style.opacity = glowShown = shown;
+            hand.el.style.setProperty("--lit", shown);
+          }
           // each panel's color, drifting slowly through the lights' (a few times a second, so the halo isn't redrawn
           // every frame)
           if (glowAt > 0.01 && t - glowHueAt > 0.25) {
@@ -1228,8 +1547,12 @@
               const c = UnmuteGlow.heat(t * 0.05 + i * 0.33).map((v) => Math.round(v * 255));
               panel.style.setProperty("--glow", `rgb(${c.join(" ")})`);
               panel.style.setProperty("--halo", `rgb(${c.join(" ")} / 0.55)`);
+              glowHues[i] = c.join(" ");
             });
           }
+          // (the pointer's word, in its panel's)
+          const hue = glowHues[hand.panel] ?? glowHues[0];
+          if (hue !== hand.hue) hand.el.style.setProperty("--glow", (hand.hue = hue));
         }
         slidWas = sliding;
         // and the panels' sharp canvas, whenever the effects are in view, stepping aside, as the button's does, only while
@@ -1243,7 +1566,7 @@
         // drawing it again, 120 times a second, for nothing (round 54: "as lightweight as posisble"). Silent, it changes
         // only with the button's press and hover, its cone, the camera, the slide, the knobs and the size of the window;
         // with any light at all, every frame is drawn
-        const anyLight = L > 0 || lamps.left.v + lamps.right.v + lamps.blind.v + lamps.strobe.v > 0.001 || sparks.some((v, i) => i % 4 === 2 && v > 0.001);
+        const anyLight = L > 0 || lamps.left.v + lamps.right.v + lamps.blind.v + lamps.strobe.v > 0.001 || [sparks, taps].some((a) => a.some((v, i) => i % 4 === 2 && v > 0.001));
         const still = anyLight ? "" : [s.x, s.y, s.r, picture.dome, picture.cone, picture.shake[0], picture.shake[1], viewAt, blurStep, picture.iconOn, rackOn ? 1 : 0, sliding ? 1 : 0, resizes, ...raised.knobs.map((k) => k.turn)].map((v) => +(+v).toFixed(4)).join();
         const same = still !== "" && still === lastStill;
         lastStill = still;
