@@ -930,7 +930,10 @@
       vec2 uv = vec2(d.x / uModS + 0.5, (uModTop - d.y) / uModH);
       float inside = step(0.0, uv.x) * step(uv.x, 1.0) * step(0.0, uv.y) * step(uv.y, 1.0);
       vec4 m = texture2D(uModule, uv);
-      return clamp((mix(m.r, m.g, 0.1) + m.b) * 2.0, 0.0, 1.0) * inside; // (round 46: firmer, so the parts read)
+      // (round 46: firmer, so the parts read; then a little further off, softer, as the module under the button is: Noah,
+      // Nov 28, "make the vst modules feel a little more blurred/distant? Like the other modules. Just slightly": more
+      // of its soft layer, and a touch less firm)
+      return clamp((mix(m.r, m.g, 0.3) + mix(m.b, m.g, 0.2)) * 1.8, 0.0, 1.0) * inside;
     }
 
     // Muted, the body sits in the middle; as its waves come in, it slides left to make room for them

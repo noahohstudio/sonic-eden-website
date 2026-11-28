@@ -212,7 +212,9 @@
   /* (round 53: "lets make the text on the about bigger - all of it") */
   /* (Nov 28: "make it a little bigger", then "consistent text sizing though": the whole of it up together, about 15%,
      so the name, the words and the icons keep their sizes to each other) */
-  .statement { width: min(26em, calc(100% - 48px)); font-size: clamp(23px, 3.2vmin, 30px); line-height: 1.6; }
+  /* (and only as wide as its words, so it sits centred on the screen rather than leaning left: Nov 28, "center the
+     about text more") */
+  .statement { width: min(14em, calc(100% - 48px)); font-size: clamp(23px, 3.2vmin, 30px); line-height: 1.6; }
   .statement p { margin: 0 0 1em; font-weight: 300; letter-spacing: 0; text-wrap: pretty; }
   /* (never a word alone on its last line: Noah, Nov 28, "make sure there arent any orphans with the text") */
   .statement p:not(.name) { text-wrap: balance; }
