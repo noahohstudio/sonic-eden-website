@@ -45,36 +45,25 @@
       // (Noah, round 34: "whenever I click or drag on a knob, a thin black circle outlines it"); a key brings it back
       const byPointer = (on) => el.classList.toggle("by-pointer", on);
       el.addEventListener("blur", () => byPointer(false));
-      // With a mouse, the pointer itself is held on the knob while it turns (Nov 28: "cursor shouldnt move much off of
-      // the knob when you turn though", after "the cursor now teleports when i let go of a knob"): the page asks the
-      // browser to lock it there, and the knob turns by the mouse's own movement; let go, the pointer is still on the
-      // knob, so nothing has to fly or jump back to it. If the browser won't lock it, the drag works as before
-      const locked = () => document.pointerLockElement === el;
+      // (no pointer lock: Nov 28, it held the pointer on the knob as it turned, but the browser announces every lock,
+      // "Your cursor is hidden. Press esc to show cursor", and no page can hide that; the pointer's word follows the hand,
+      // held back, instead: index.html)
       el.addEventListener("pointerdown", (e) => {
         byPointer(true);
-        from = { y: e.clientY, v: aim, fine: e.shiftKey, locked: false, moved: 0 };
+        from = { y: e.clientY, v: aim, fine: e.shiftKey };
         try {
           el.setPointerCapture(e.pointerId);
         } catch {} // a pointer already gone: the drag still turns it while it's over the knob
-        if (e.pointerType === "mouse" && el.requestPointerLock) {
-          try {
-            el.requestPointerLock()?.catch?.(() => {});
-          } catch {}
-        }
         el.focus({ preventScroll: true });
         e.preventDefault();
       });
       el.addEventListener("pointermove", (e) => {
         if (!from) return;
-        // shift pressed or let go mid-drag, or the lock taken or lost: carry on from here, rather than jumping (round 62)
-        if (e.shiftKey !== from.fine || locked() !== from.locked) from = { y: e.clientY, v: aim, fine: e.shiftKey, locked: locked(), moved: 0 };
-        if (from.locked) from.moved -= e.movementY;
-        to(from.v + (from.locked ? from.moved : from.y - e.clientY) / (from.fine ? 1400 : 340));
+        // shift pressed or let go mid-drag: carry on from here at the new rate, rather than jumping (round 62)
+        if (e.shiftKey !== from.fine) from = { y: e.clientY, v: aim, fine: e.shiftKey };
+        to(from.v + (from.y - e.clientY) / (from.fine ? 1400 : 340));
       });
-      const end = () => {
-        from = null;
-        if (locked()) document.exitPointerLock();
-      };
+      const end = () => (from = null);
       el.addEventListener("pointerup", end);
       el.addEventListener("pointercancel", end);
       el.addEventListener("wheel", (e) => {

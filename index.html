@@ -930,7 +930,7 @@
         el: document.querySelector(".hand"),
         x: 0, y: 0, over: false, moved: false, at: NaN, on: null, turning: null, panel: -1, hue: "",
         dotted: false, press: false, link: false, size: 1, sizeV: 0, shown: "",
-        free: true, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0, mx: 0, my: 0, // where it's shown, when that isn't just where the pointer is
+        free: true, px: 0, py: 0, pvx: 0, pvy: 0, ax: 0, ay: 0, // where it's shown, when that isn't just where the pointer is
       };
       hand.dot = hand.el.querySelector(".dot");
       const handWord = { el: hand.el, fixed: true, float: true, panel: -1, x: 0, y: 0, shown: "" };
@@ -989,10 +989,7 @@
         // exactly again
         if (!hand.free) {
           const held = !!hand.turning;
-          // (the pointer locked on the knob, vst.js: the word stays there, giving only a few px with the mouse's movement)
-          const lockedOn = held && !!document.pointerLockElement;
-          const tx = !held ? hand.x : lockedOn ? hand.ax + give(hand.mx) : hand.x - lag(hand.x - hand.ax);
-          const ty = !held ? hand.y : lockedOn ? hand.ay + give(hand.my) : hand.y - lag(hand.y - hand.ay);
+          const tx = held ? hand.x - lag(hand.x - hand.ax) : hand.x, ty = held ? hand.y - lag(hand.y - hand.ay) : hand.y;
           [hand.px, hand.pvx] = settle(hand.px, hand.pvx, held ? 9 : 6.5, held ? 0.7 : 0.85, tx);
           [hand.py, hand.pvy] = settle(hand.py, hand.pvy, held ? 9 : 6.5, held ? 0.7 : 0.85, ty);
           const behind = Math.hypot(hand.px - hand.x, hand.py - hand.y);
@@ -1001,21 +998,11 @@
           hand.el.style.transform = `translate3d(${hand.px.toFixed(2)}px, ${hand.py.toFixed(2)}px, 0)`;
         }
       }
-      // (how far it gives on the knob: about 6 px for 50 px of mouse, 8 for 100, never quite 10)
-      const GIVE = 10;
-      const give = (d) => Math.sign(d) * GIVE * (1 - 1 / ((Math.abs(d) * 0.3) / GIVE + 1));
-      // (where the browser won't lock it, it follows the hand, held back: how far behind, by how far the knob's been
-      // turned; and never more than TRAIL behind)
+      // (how far behind, by how far the knob's been turned; and never more than TRAIL behind)
       const LAG = 12, TRAIL = 16;
       const lag = (d) => Math.sign(d) * LAG * (1 - 1 / ((Math.abs(d) * 0.3) / LAG + 1));
       addEventListener("pointermove", (e) => {
         if (e.pointerType === "touch") return;
-        if (document.pointerLockElement) {
-          // (locked on a knob: the pointer's place doesn't change, only how far the mouse has moved)
-          hand.mx += e.movementX;
-          hand.my += e.movementY;
-          return;
-        }
         Object.assign(hand, { over: true, moved: true, x: e.clientX, y: e.clientY });
         if (!hand.free) return; // (held back: the frame places it)
         Object.assign(hand, { px: e.clientX, py: e.clientY });
@@ -1025,7 +1012,7 @@
       addEventListener("pointerdown", (e) => e.pointerType !== "touch" && (hand.press = true), true);
       rack.addEventListener("pointerdown", (e) => {
         const knob = e.target.closest(".knob");
-        if (knob && e.pointerType !== "touch") Object.assign(hand, { turning: knob, free: false, ax: e.clientX, ay: e.clientY, pvx: 0, pvy: 0, mx: 0, my: 0 });
+        if (knob && e.pointerType !== "touch") Object.assign(hand, { turning: knob, free: false, ax: e.clientX, ay: e.clientY, pvx: 0, pvy: 0 });
       });
       const letGo = () => Object.assign(hand, { turning: null, press: false, moved: true });
       // The credits: the question mark opens them rather than going straight to the site; "Learn more" goes there.
