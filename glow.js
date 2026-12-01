@@ -1360,8 +1360,16 @@
     let dpr = 1, left = 0, top = 0, skips = [];
     const panelData = new Float32Array(8), knobData = new Float32Array(32);
     function resize() {
-      // Up to 2 device px per CSS px for the button, 1 for the rest, and never more than about five million pixels
-      dpr = Math.min(sharp ? 2 : 1, window.devicePixelRatio || 1, Math.sqrt(5e6 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
+      // Up to 2 device px per CSS px for the button, 1 for the rest, and never more than about five million pixels.
+      // The rest, though, as finely for the module as on a laptop (Nov 30: "the mobile view works really well, but ...
+      // how the glows kind of reflect the components looks a little different"): the module is drawn in the button's
+      // radii, and a phone's button is about half a laptop's (90 CSS px against 170), so at 1 px per CSS px its parts
+      // got half the pixels and their fine lines blurred away, the lights showing as plain pools. So: as many device px
+      // per button radius as a laptop gives it, about 170, up to 2 per CSS px (the button's radius as the page sets
+      // it, --d: clamp(180px, 42vmin, 340px))
+      const radius = Math.min(170, Math.max(90, 0.21 * Math.min(innerWidth, innerHeight)));
+      const fine = sharp ? 2 : Math.min(2, Math.max(1, 170 / radius));
+      dpr = Math.min(fine, window.devicePixelRatio || 1, Math.sqrt(5e6 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
       gl.viewport(0, 0, canvas.width, canvas.height);
