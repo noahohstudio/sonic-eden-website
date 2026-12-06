@@ -400,10 +400,10 @@
   <!-- the pointer: a dot, and over the effects, the word for what it's on (Nov 28) -->
   <div class="hand" aria-hidden="true"><span class="dot"></span></div>
 
-  <script src="panels.js"></script>
-  <script src="vst.js"></script>
-  <script src="sound.js"></script>
-  <script src="glow.js"></script>
+  <script src="panels.js?v=561a94e265"></script>
+  <script src="vst.js?v=7efca0a734"></script>
+  <script src="sound.js?v=6fb686775e"></script>
+  <script src="glow.js?v=be21a1388b"></script>
   <script>
     (() => {
       // The producer's tracks, each with its grid and its show, measured once, offline, from its lows and its mix. Each
@@ -1104,7 +1104,15 @@
             return { x: (b.left - frame.left - s.x) / s.r, y: (b.top - frame.top - cy) / s.r, w: b.width / s.r, h: b.height / s.r };
           }),
         };
-        glows.forEach((g) => g.plan(p));
+        // (a canvas whose masks can't be drawn here goes on without them, rather than stopping the page on its loader:
+        // Nov 30, "mobile view might be down")
+        glows.forEach((g) => {
+          try {
+            g.plan(p);
+          } catch (err) {
+            console.warn("Unmute: the module couldn't be drawn", err);
+          }
+        });
         planned = p;
         // and the panels and knobs, raised in the picture: where they are from the button's middle (CSS px, y down)
         const rel = (b) => ({ x: b.left - frame.left + b.width / 2 - s.x, y: b.top - frame.top + b.height / 2 - s.y });
@@ -1272,6 +1280,37 @@
       }
 
       let then = performance.now();
+      // Keeping up (Nov 30: "on mobile, im seeing that we lose framerate even without the music playing. Can we fix?").
+      // A phone now draws the picture as finely for the module as a laptop does, and a press's light keeps it drawing
+      // for seconds after; a phone that can't keep up with that drops frames. So the page watches its own pace: the
+      // screen's own frame from the frames where nothing is drawn (they cost next to nothing), and how long frames
+      // take while it draws. When drawing runs behind (below about 46 frames a second on a 60 Hz screen, and never faster than 60 a
+      // second counts as behind, so a 120 Hz screen isn't held to 120), for half a second running, the picture steps
+      // down: a fifth fewer pixels each way, at most three times (to half), and from the second step the slides lose
+      // their blur, the costliest thing on a phone. It never steps back up while the page is open, so it can't flicker
+      // between the two. A laptop that keeps up never steps down
+      const pace = { last: 0, frame: 1000 / 60, load: 1000 / 60, behind: 0, step: 0, from: 0, blur: true };
+      const QUALITY = [1, 0.8, 0.64, 0.5];
+      function keepUp(now, drew) {
+        const ms = now - pace.last;
+        pace.last = now;
+        if (ms <= 0 || ms > 120 || now < pace.from) return; // (a pause, a hidden tab, or just after a step)
+        if (!drew) {
+          pace.frame += (ms - pace.frame) * 0.05;
+          return;
+        }
+        pace.load += (ms - pace.load) * 0.1;
+        pace.behind = pace.load > 1.3 * Math.max(pace.frame, 1000 / 60) ? pace.behind + 1 : 0;
+        if (pace.behind < 30 || pace.step >= QUALITY.length - 1 || loading) return;
+        pace.step++;
+        pace.blur = pace.step < 2;
+        pace.behind = 0;
+        pace.load = pace.frame;
+        pace.from = now + 1000; // (the new size settles in before it's judged)
+        UnmuteGlow.setQuality(QUALITY[pace.step]);
+        resize();
+      }
+
       function frame(now) {
         const dt = Math.min(0.05, (now - then) / 1000);
         then = now;
@@ -1295,7 +1334,9 @@
         // slowly, over a second and a half or so (Nov 28: "a small, punchy glow that fades slow")
         for (let i = 0; i < TAPS; i++) {
           const age = t - tapBorn[i];
-          taps[i * 4 + 2] = age > 7 ? 0 : TAP * (1 - Math.exp(-age / 0.012)) * (0.45 * Math.exp(-age / 0.08) + 0.55 * Math.exp(-age / 1.4));
+          const glow = TAP * (1 - Math.exp(-age / 0.012)) * (0.45 * Math.exp(-age / 0.08) + 0.55 * Math.exp(-age / 1.4));
+          // (out once it's too faint to see, about 5 s on, so it doesn't keep the picture drawing for nothing: Nov 30)
+          taps[i * 4 + 2] = age > 0.5 && glow < 0.008 ? 0 : glow;
         }
         // More often in the grooves, where it's quieter: they hear smaller rises there
         const hears = 0.11 + 0.05 * lift;
@@ -1445,7 +1486,7 @@
         // quarter pixels, so it isn't drawn anew every frame, and doesn't flicker on and off as the speed wavers
         // (round 51: only at the fastest of a slide, and lighter, 1.2 px at most from 2.2: re-blurring the whole screen
         // every frame of a slide had come to cost it some 13 late frames in 590 with the music)
-        const blurTo = calm.matches ? 0 : clamp((speed - 0.9) * 0.5, 0, 1.2);
+        const blurTo = calm.matches || !pace.blur ? 0 : clamp((speed - 0.9) * 0.5, 0, 1.2);
         blurPx += (blurTo - blurPx) * ease(blurTo > blurPx ? 30 : 12);
         const blurStep = Math.round(blurPx * 4) / 4;
         if (blurStep !== blurShown) {
@@ -1588,6 +1629,7 @@
           if (!sliding && Math.abs(viewAt) < 0.8) sharp?.draw(picture);
           if (rackOn) rackSharp.draw(picture);
         }
+        keepUp(now, !same);
         if (sliding !== wasHidden) near.style.visibility = sliding ? "hidden" : "visible";
         wasHidden = sliding;
 

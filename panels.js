@@ -29,6 +29,81 @@
   masks(name, scale) renders a panel to the Unmute's three channels: r, the fixed parts sharp; g, everything spread
   as light spreads through plastic; b, the moving parts sharp. Each is drawn sharp, then blurred once as a whole.
 */
+// Blur that works in every browser, and the rounded rectangle older ones lack (Nov 30: "mobile still doesn't look like
+// desktop - its not as ethereal/glowy, and looks pretty stock or plain. The plastic illusion isn't really present, and
+// things don't have the blur we engineered for distance"; and "Apparently, mobile view might be down"). The masks
+// beneath the plastic (here, and glow.js) are drawn sharp and then blurred through a 2D canvas's filter: the light
+// spreading through the plastic, the parts set back in it, the engraved icon's rounded wall. Safari, on the iPhone,
+// ignores that filter, so there they all came out sharp: no glow through the plastic, no depth, a plain picture.
+// Where the filter doesn't blur, the same blur is done here instead: a gaussian of the same size, as three box blurs
+// each way, on the masks' alpha. And iOS 15 and older have no roundRect, which the masks are drawn with: without it
+// the drawing stopped and the page stayed on its loader
+(function () {
+  // whether this browser's canvas filter blurs (Chrome's and Firefox's do; Safari's does nothing)
+  const native = (() => {
+    try {
+      const c = document.createElement("canvas");
+      c.width = c.height = 9;
+      const g = c.getContext("2d", { willReadFrequently: true });
+      g.filter = "blur(2px)";
+      g.fillRect(4, 4, 1, 1);
+      return g.getImageData(2, 4, 1, 1).data[3] > 0;
+    } catch {
+      return false;
+    }
+  })();
+  // the three boxes' half-widths for a gaussian of `sigma` px
+  const boxes = (sigma) => {
+    let wl = Math.floor(Math.sqrt(4 * sigma * sigma + 1));
+    if (wl % 2 === 0) wl--;
+    const m = Math.round((12 * sigma * sigma - 3 * wl * wl - 12 * wl - 9) / (-4 * wl - 4));
+    return [0, 1, 2].map((i) => ((i < m ? wl : wl + 2) - 1) / 2);
+  };
+  // one box blur, along rows (step 1) or columns (step w), transparent past the edges as the canvas's is
+  const box = (src, dst, w, h, r, across) => {
+    const n = 2 * r + 1, lines = across ? h : w, len = across ? w : h, step = across ? 1 : w, next = across ? w : 1;
+    for (let l = 0; l < lines; l++) {
+      const o = l * next;
+      let sum = 0;
+      for (let k = 0; k < Math.min(r, len); k++) sum += src[o + k * step];
+      for (let k = 0; k < len; k++) {
+        if (k + r < len) sum += src[o + (k + r) * step];
+        if (k - r - 1 >= 0) sum -= src[o + (k - r - 1) * step];
+        dst[o + k * step] = sum / n;
+      }
+    }
+  };
+  // an RGBA image's alpha, blurred as blur(sigma px) would: 0 to 255 for each pixel
+  function alpha(rgba, w, h, sigma) {
+    let a = new Float32Array(w * h), b = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) a[i] = rgba[i * 4 + 3];
+    if (sigma >= 0.3) {
+      for (const r of boxes(sigma)) {
+        if (r < 1) continue;
+        box(a, b, w, h, r, true);
+        box(b, a, w, h, r, false);
+      }
+    }
+    const out = new Uint8ClampedArray(w * h);
+    for (let i = 0; i < w * h; i++) out[i] = a[i] + 0.5;
+    return out;
+  }
+  window.SoftBlur = { native, alpha };
+
+  const C = window.CanvasRenderingContext2D;
+  if (C && !C.prototype.roundRect) {
+    C.prototype.roundRect = function (x, y, w, h, radii = 0) {
+      const r = Math.max(0, Math.min(Array.isArray(radii) ? radii[0] || 0 : radii, Math.abs(w) / 2, Math.abs(h) / 2));
+      this.moveTo(x + r, y);
+      this.arcTo(x + w, y, x + w, y + h, r);
+      this.arcTo(x + w, y + h, x, y + h, r);
+      this.arcTo(x, y + h, x, y, r);
+      this.arcTo(x, y, x + w, y, r);
+      this.closePath();
+    };
+  }
+})();
+
 (function () {
   "use strict";
 
@@ -1106,7 +1181,13 @@
       const g = c.getContext("2d", { willReadFrequently: true });
       g.filter = `blur(${(px * scale).toFixed(2)}px)`;
       for (const l of layers) g.drawImage(l, 0, 0);
-      return g.getImageData(0, 0, W, H).data;
+      const d = g.getImageData(0, 0, W, H).data;
+      // (where the canvas's filter doesn't blur: the same blur, by hand; see SoftBlur above)
+      if (!window.SoftBlur.native && px * scale > 0) {
+        const a = window.SoftBlur.alpha(d, W, H, px * scale);
+        for (let i = 0; i < W * H; i++) d[i * 4 + 3] = a[i];
+      }
+      return d;
     };
     const r = blurred([f], sharp), gg = blurred([f, mv], spread), b = blurred([mv], sharp);
     const all = crisp ? blurred([f, mv], 0) : null;

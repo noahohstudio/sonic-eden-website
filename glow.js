@@ -81,7 +81,9 @@
       paint(g);
       g.restore();
       const a = g.getImageData(0, 0, size, size).data;
-      for (let i = 0; i < size * size; i++) out[i * 4 + channel] = a[i * 4 + 3];
+      // (where the canvas's filter doesn't blur, Safari's: the same blur by hand, panels.js SoftBlur)
+      const soft = SoftBlur.native ? null : SoftBlur.alpha(a, size, size, size * 0.0085);
+      for (let i = 0; i < size * size; i++) out[i * 4 + channel] = soft ? soft[i] : a[i * 4 + 3];
     };
     draw(0, (g) => g.fill(new Path2D(BODY)));
     draw(1, (g) => g.stroke(new Path2D(WAVES[0])));
@@ -95,7 +97,9 @@
   // much depth of field, and putting too much focus on the speaker"): depth only in how much each part stops, the
   // board and its copper faintest, the screws and their posts most; the speaker no stronger than the rest.
   const MODULE = 7;
+  const SoftBlur = window.SoftBlur || { native: true, alpha: null }; // (panels.js; the canvas filter's blur, everywhere)
   const NO_TAPS = new Float32Array(16); // (no presses yet)
+  let quality = 1; // how finely every canvas is drawn, 1 at first; the page lowers it if this device can't keep up
   // `plan` (with the views above and below): how far below the button the effects' middle is and how far above the
   // words' middle is, where the panels sit, in radii, how many radii to a px of the views' own drawings (px), and
   // whether the views' own modules fit (views: not on a narrow screen, where the panels stack). The masks then run up and
@@ -765,7 +769,10 @@
       sg.drawImage(layer, 0, 0);
       sg.filter = "none";
       const a = sg.getImageData(0, 0, size, tall).data;
-      for (let i = 0; i < size * tall; i++) out[i * 4 + channel] = a[i * 4 + 3];
+      // (where the canvas's filter doesn't blur, Safari's: the same blur by hand, panels.js SoftBlur; without it the
+      // plastic's spread and the parts' softness were lost on the iPhone, its picture plain and sharp)
+      const soft = !SoftBlur.native && blur ? SoftBlur.alpha(a, size, tall, blur) : null;
+      for (let i = 0; i < size * tall; i++) out[i * 4 + channel] = soft ? soft[i] : a[i * 4 + 3];
     };
     paint(0, () => { board(); views(); }, size * 0.0012);
     paint(1, () => { board(); speaker(); views(); }, size * 0.012);
@@ -1368,7 +1375,8 @@
       // per button radius as a laptop gives it, about 170, up to 2 per CSS px (the button's radius as the page sets
       // it, --d: clamp(180px, 42vmin, 340px))
       const radius = Math.min(170, Math.max(90, 0.21 * Math.min(innerWidth, innerHeight)));
-      const fine = sharp ? 2 : Math.min(2, Math.max(1, 170 / radius));
+      // (times the page's quality: lower if this device can't keep up, index.html, keepUp)
+      const fine = (sharp ? 2 : Math.min(2, Math.max(1, 170 / radius))) * quality;
       dpr = Math.min(fine, window.devicePixelRatio || 1, Math.sqrt(5e6 / Math.max(1, canvas.clientWidth * canvas.clientHeight)));
       canvas.width = Math.round(canvas.clientWidth * dpr);
       canvas.height = Math.round(canvas.clientHeight * dpr);
@@ -1462,5 +1470,5 @@
     return { resize, draw, plan };
   }
 
-  window.UnmuteGlow = { Glow, heat };
+  window.UnmuteGlow = { Glow, heat, setQuality: (q) => (quality = q) };
 })();
